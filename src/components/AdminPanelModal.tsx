@@ -600,7 +600,7 @@ export function AdminPanelModal({
                             rankNum <= 3 ? 'text-[#FDE68A]' : 'text-[#7DD3FC]'
                           }`}
                         >
-                          {rankCategory} Rank #{rankNum}
+                          {rankCategory} {rankNum}
                         </span>
                         {slotValue && (
                           <button
@@ -616,7 +616,7 @@ export function AdminPanelModal({
                       <select
                         value={slotValue}
                         onChange={(e) => setRankSlot(rankCategory, idx, e.target.value)}
-                        aria-label={`${rankCategory} Rank #${rankNum}`}
+                        aria-label={`${rankCategory} ${rankNum}`}
                         className="w-full h-10 px-3 rounded-xl bg-[#0A1529] border border-white/15 text-[13px] text-white focus:outline-none focus:border-[#38BDF8]"
                       >
                         <option value="">Auto (by plays)</option>

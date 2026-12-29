@@ -17,7 +17,7 @@ export type DockFilterMode =
   | 'Saved';
 
 interface BottomDockProps {
-  activeView: 'discover' | 'showcase' | 'leaderboard';
+  activeView: 'discover' | 'showcase' | 'leaderboard' | 'saved';
   activeFilter: DockFilterMode;
   savedCount?: number;
   onSelectFilter: (filter: DockFilterMode) => void;
@@ -131,14 +131,14 @@ export function BottomDock({
   const ActiveIcon = activeItem.icon;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 pointer-events-none flex justify-center px-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+    <div className="fixed inset-x-0 bottom-0 z-40 pointer-events-none flex justify-center px-2 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
       {/* Mobile-only dark liquid glass bar that smoothly morphs into a compact pill on scroll down and returns with a slight delay on scroll up or on tap */}
-      <div className="md:hidden pointer-events-auto relative flex justify-center max-w-full">
+      <div className="md:hidden pointer-events-auto relative flex justify-center w-full max-w-full">
         <div
           className={`relative isolate overflow-hidden bg-gradient-to-b from-[#0B162C]/94 via-[#060E1F]/96 to-[#030712]/98 backdrop-blur-[32px] backdrop-saturate-[200%] border border-white/22 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.75),0_6px_18px_-4px_rgba(0,0,0,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.28),inset_0_-1px_1px_rgba(125,211,252,0.16)] transition-[width,height,border-radius,transform,box-shadow] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-[width,height] ${
             mobileCollapsed
-              ? 'w-[144px] h-[46px] rounded-full duration-[420ms] active:scale-95'
-              : 'w-[336px] max-w-[calc(100vw-1.5rem)] h-[66px] rounded-[30px] duration-[500ms]'
+              ? 'w-[148px] h-[46px] rounded-full duration-[420ms] active:scale-95'
+              : 'w-[min(368px,calc(100vw-1rem))] h-[68px] rounded-[30px] duration-[500ms]'
           }`}
         >
           {/* Specular liquid glass top curve & hairline reflection */}
@@ -155,7 +155,7 @@ export function BottomDock({
           <nav
             aria-label="Mobile quick bar"
             aria-hidden={mobileCollapsed}
-            className={`absolute inset-0 flex items-center justify-between gap-1 p-1.5 transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            className={`absolute inset-0 flex items-center justify-between gap-0.5 px-1.5 py-1.5 transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
               mobileCollapsed
                 ? 'opacity-0 scale-90 pointer-events-none'
                 : 'opacity-100 scale-100 delay-75'
@@ -180,14 +180,14 @@ export function BottomDock({
                     else onSelectFilter(item.id);
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-[54px] rounded-[24px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC]/70 ${
+                  className={`relative z-10 flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-[56px] px-1 rounded-[24px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC]/70 ${
                     isActive
                       ? 'bg-white/[0.18] text-white ring-1 ring-white/35 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_6px_16px_-6px_rgba(0,0,0,0.55)]'
                       : 'text-white/88 hover:text-white hover:bg-white/[0.1] active:scale-95'
                   }`}
                 >
-                  <Icon className={`w-[20px] h-[20px] shrink-0 ${isActive ? 'text-[#BCE6FF]' : ''}`} />
-                  <span className="text-[11px] font-semibold leading-none tracking-[-0.01em] truncate">
+                  <Icon className={`w-[19px] h-[19px] shrink-0 ${isActive ? 'text-[#BCE6FF]' : ''}`} />
+                  <span className="text-[10.5px] min-[375px]:text-[11px] font-semibold leading-[1.2] tracking-[-0.01em] whitespace-nowrap pb-px">
                     {item.label}
                   </span>
                 </button>

@@ -14,6 +14,7 @@ import type { ProjectCategory, ShowcaseProject } from '../data/projects';
 import type { RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
 import { FEATURED_AI_TOOLS, ToolEmblem, resolveAiToolsFromModel } from './AiToolsHeader';
+import { getAiToolBadgeStyle } from './AiToolEmblem';
 import { DeveloperLaptopScene } from './DeveloperLaptopScene';
 import { MagneticSparkStat } from './MagneticSparkStat';
 import { formatCompactCount, ProjectCard } from './ProjectCard';
@@ -289,6 +290,7 @@ export function ShowcaseSection({
             >
               {FEATURED_AI_TOOLS.map((tool) => {
                 const active = toolFilter === tool.id;
+                const brandBadgeClass = getAiToolBadgeStyle(tool.id, active);
                 return (
                   <button
                     key={tool.id}
@@ -298,17 +300,29 @@ export function ShowcaseSection({
                       setToolFilter((prev) => (prev === tool.id ? null : tool.id));
                       setVisibleCount(INITIAL_SHOWCASE_COUNT);
                     }}
-                    className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[11.5px] sm:text-[13px] font-semibold border transition-all whitespace-nowrap shrink-0 backdrop-blur-md ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-2.5 py-1.5 sm:py-1.5 rounded-full text-[12px] sm:text-[13px] font-semibold border transition-all whitespace-nowrap shrink-0 backdrop-blur-md ${
                       active
-                        ? 'bg-white text-[#090D16] border-transparent shadow-sm'
-                        : 'bg-white/[0.08] text-[#E2E8F0] border-white/[0.16] hover:bg-white/[0.16] hover:border-white/30'
+                        ? brandBadgeClass
+                        : 'bg-white/[0.1] text-[#E2E8F0] border-white/[0.2] hover:bg-white/[0.18] hover:border-white/35'
                     }`}
                   >
-                    <ToolEmblem
-                      id={tool.id}
-                      colorMode={aiIconMode === 'black' ? 'white' : aiIconMode}
-                      className="w-3 h-3 sm:w-[15px] sm:h-[15px] shrink-0"
-                    />
+                    <span
+                      className={`inline-flex items-center justify-center w-[22px] h-[22px] sm:w-[18px] sm:h-[18px] rounded-full shrink-0 ${
+                        active ? 'bg-white/20' : 'bg-white/[0.12]'
+                      }`}
+                    >
+                      <ToolEmblem
+                        id={tool.id}
+                        colorMode={
+                          active && tool.id === 'cursor'
+                            ? 'white'
+                            : aiIconMode === 'black'
+                              ? 'white'
+                              : aiIconMode
+                        }
+                        className="w-[15px] h-[15px] sm:w-[14px] sm:h-[14px] shrink-0"
+                      />
+                    </span>
                     <span>{tool.name}</span>
                   </button>
                 );
@@ -365,9 +379,8 @@ export function ShowcaseSection({
                 onBlurCapture={() => setIsAppsPaused(false)}
               >
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <h2 className="inline-flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
-                    <Layers className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
-                    <span>Latest Apps and Games</span>
+                  <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
+                    Latest Apps and Games
                   </h2>
                   <div className="flex items-center gap-2 sm:gap-3">
                     <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-medium text-[#64748B] dark:text-[#94A3B8]">

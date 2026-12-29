@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bookmark,
-  Check,
   ExternalLink,
   Heart,
   ImagePlus,
@@ -11,7 +10,6 @@ import {
   Pencil,
   Play,
   Trash2,
-  Trophy,
   X,
 } from 'lucide-react';
 import type { ShowcaseProject } from '../data/projects';
@@ -76,7 +74,10 @@ export function ProjectCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const desktopDropdownRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; right: number; openUp: boolean } | null>(null);
 
   useEffect(() => {
     setImgFailed(false);
@@ -84,11 +85,27 @@ export function ProjectCard({
   }, [project.imageUrl]);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      setDropdownPos(null);
+      return;
+    }
+    const updatePosition = () => {
+      if (!menuBtnRef.current) return;
+      const rect = menuBtnRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < 290 && rect.top > 240;
+      setDropdownPos({
+        top: openUp ? rect.top - 6 : rect.bottom + 6,
+        right: Math.max(8, window.innerWidth - rect.right),
+        openUp,
+      });
+    };
+    updatePosition();
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
         (!menuRef.current || !menuRef.current.contains(target)) &&
+        (!desktopDropdownRef.current || !desktopDropdownRef.current.contains(target)) &&
         (!sheetRef.current || !sheetRef.current.contains(target))
       ) {
         setMenuOpen(false);
@@ -97,11 +114,16 @@ export function ProjectCard({
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false);
     };
+    const handleScrollOrResize = () => setMenuOpen(false);
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
     };
   }, [menuOpen]);
 
@@ -143,7 +165,9 @@ export function ProjectCard({
     <article
       onClick={() => onOpen(project)}
       style={cardScale !== 1 ? { transformOrigin: 'top center', fontSize: `${Math.round(cardScale * 100)}%` } : undefined}
-      className={`group relative h-full cursor-pointer flex flex-col min-w-0 rounded-xl sm:rounded-2xl border overflow-visible transition-all duration-200 hover:-translate-y-0.5 ${
+      className={`group relative h-full cursor-pointer flex flex-col min-w-0 rounded-xl sm:rounded-2xl border overflow-visible transition-all duration-200 ${
+        menuOpen ? 'z-50' : 'hover:-translate-y-0.5'
+      } ${
         isFullBleed
           ? 'aspect-[4/3] sm:aspect-[16/11] bg-[#070D1A] border-white/[0.14] shadow-[0_6px_22px_-12px_rgba(2,6,23,0.45)] hover:shadow-[0_18px_36px_-14px_rgba(2,6,23,0.75)] hover:border-white/[0.3]'
           : cardDarkOverlay
@@ -254,7 +278,7 @@ export function ProjectCard({
           </span>
         )}
 
-        {/* Subtle AI tool emblems kept on media corner so card footer stays strictly single-line */}
+        {/* Distinct AI tool emblems kept on media corner so card footer stays strictly single-line */}
         {aiTools.length > 0 && (
           <div
             className={`absolute top-2 z-10 inline-flex items-center gap-1 ${
@@ -269,15 +293,31 @@ export function ProjectCard({
             title={project.model}
             aria-label={`Built with ${aiTools.map((t) => t.name).join(', ')}`}
           >
-            {aiTools.map((tool) => (
-              <span
-                key={tool.id}
-                title={tool.name}
-                className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-black/45 backdrop-blur-md border border-white/20 text-white"
-              >
-                <ToolEmblem id={tool.id} colorMode={aiIconMode === 'black' ? 'white' : aiIconMode} className="w-3.5 h-3.5 shrink-0" />
-              </span>
-            ))}
+            {aiTools.map((tool) => {
+              const borderAccent =
+                tool.id === 'claude'
+                  ? 'border-[#F2A081]/55 bg-[#24130D]/78'
+                  : tool.id === 'gemini'
+                    ? 'border-[#A78BFA]/60 bg-[#171130]/78'
+                    : tool.id === 'chatgpt'
+                      ? 'border-[#6EE7B7]/55 bg-[#08241C]/78'
+                      : tool.id === 'cursor'
+                        ? 'border-[#CBD5E1]/55 bg-[#0F172A]/82'
+                        : 'border-white/20 bg-black/50';
+              return (
+                <span
+                  key={tool.id}
+                  title={tool.name}
+                  className={`inline-flex items-center justify-center w-7 h-7 sm:w-6 sm:h-6 rounded-lg sm:rounded-md backdrop-blur-md border shadow-[0_2px_8px_rgba(0,0,0,0.35)] ${borderAccent}`}
+                >
+                  <ToolEmblem
+                    id={tool.id}
+                    colorMode={aiIconMode === 'black' ? 'white' : aiIconMode}
+                    className="w-[17px] h-[17px] sm:w-3.5 sm:h-3.5 shrink-0"
+                  />
+                </span>
+              );
+            })}
           </div>
         )}
 
@@ -331,6 +371,7 @@ export function ProjectCard({
         {isSiteOwner && (onAdminSetRank || onAdminEdit || onAdminDelete) && (
           <div ref={menuRef} className="relative">
             <button
+              ref={menuBtnRef}
               type="button"
               aria-label={`Manage ${project.title}`}
               aria-expanded={menuOpen}
@@ -342,86 +383,94 @@ export function ProjectCard({
             >
               <MoreVertical className="w-3.5 h-3.5" />
             </button>
-
-            {/* Desktop & tablet anchored dropdown */}
-            {menuOpen && (
-              <div
-                role="menu"
-                onClick={(e) => e.stopPropagation()}
-                className="hidden md:block absolute right-0 mt-1.5 w-44 rounded-xl bg-[#0B1221]/96 backdrop-blur-xl border border-white/18 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.85)] py-1.5 text-[12.5px] font-medium text-white z-40"
-              >
-                {onAdminSetRank && (
-                  <>
-                    <div className="px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#94A3B8]">
-                      {isGame ? 'Game Rank' : 'App Rank'} (1–5)
-                    </div>
-                    {([1, 2, 3, 4, 5] as RankingSlot[]).map((slot) => {
-                      const isActive = currentAdminRank === slot;
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            onAdminSetRank(slot, project.id);
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left transition-colors ${
-                            isActive
-                              ? 'bg-[#F5C542]/18 text-[#FDE68A]'
-                              : 'hover:bg-white/10'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <Trophy className="w-3.5 h-3.5 text-[#E5C158] shrink-0" />
-                            <span>Set as Rank {slot}</span>
-                          </span>
-                          {isActive && <Check className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                    <div className="my-1 border-t border-white/10" />
-                  </>
-                )}
-                {onAdminEdit && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onAdminEdit(project);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-white/10 transition-colors"
-                  >
-                    <Pencil className="w-3.5 h-3.5 text-[#7DD3FC] shrink-0" />
-                    <span>Edit details</span>
-                  </button>
-                )}
-                {onAdminDelete && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onAdminDelete(project);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-rose-300 hover:bg-rose-500/20 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Delete {isGame ? 'game' : 'app'}</span>
-                  </button>
-                )}
-              </div>
-            )}
           </div>
         )}
       </div>
+
+      {/* Desktop & tablet portaled dropdown so it always renders cleanly above all lower cards */}
+      {isSiteOwner && menuOpen && dropdownPos && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={desktopDropdownRef}
+            role="menu"
+            style={{
+              position: 'fixed',
+              right: `${dropdownPos.right}px`,
+              top: dropdownPos.openUp ? undefined : `${dropdownPos.top}px`,
+              bottom: dropdownPos.openUp ? `${window.innerHeight - dropdownPos.top}px` : undefined,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="hidden md:block z-[80] w-44 rounded-xl bg-[#0B1221]/98 backdrop-blur-xl border border-white/18 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.9)] py-1.5 text-[12.5px] font-medium text-white"
+          >
+            {onAdminSetRank && (
+              <>
+                <div className="px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#94A3B8]">
+                  {isGame ? 'Game Position' : 'App Position'}
+                </div>
+                <div className="grid grid-cols-5 gap-1 px-2 py-1">
+                  {([1, 2, 3, 4, 5] as RankingSlot[]).map((slot) => {
+                    const isActive = currentAdminRank === slot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        role="menuitem"
+                        aria-label={`Set position ${slot}`}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onAdminSetRank(slot, project.id);
+                        }}
+                        className={`h-8 rounded-lg flex items-center justify-center font-bold tabular-nums text-[13px] transition-colors border ${
+                          isActive
+                            ? 'bg-[#F5C542] text-[#110C02] border-[#FDE68A]'
+                            : 'bg-white/[0.06] text-white border-white/12 hover:bg-white/[0.16]'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="my-1 border-t border-white/10" />
+              </>
+            )}
+            {onAdminEdit && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAdminEdit(project);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-white/10 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5 text-[#7DD3FC] shrink-0" />
+                <span>Edit details</span>
+              </button>
+            )}
+            {onAdminDelete && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAdminDelete(project);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-rose-300 hover:bg-rose-500/20 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Delete {isGame ? 'game' : 'app'}</span>
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
 
       {/* Mobile bottom-sheet action menu (portal so never clipped by grids or card bounds) */}
       {isSiteOwner && menuOpen && typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="md:hidden fixed inset-0 z-[75] flex items-end justify-center bg-black/65 backdrop-blur-sm p-3"
+            className="md:hidden fixed inset-0 z-[80] flex items-end justify-center bg-black/65 backdrop-blur-sm p-3"
             role="dialog"
             aria-modal="true"
             aria-label={`Manage ${project.title}`}
@@ -449,38 +498,50 @@ export function ProjectCard({
                 </button>
               </div>
 
-              <div className="p-2 space-y-1 text-[14px] font-medium">
+              <div className="p-2.5 space-y-2 text-[14px] font-medium">
                 {onAdminSetRank && (
                   <>
-                    <div className="px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#94A3B8]">
-                      {isGame ? 'Game Rank' : 'App Rank'} (1–5)
+                    <div className="px-2 pt-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#94A3B8]">
+                      {isGame ? 'Game Position' : 'App Position'}
                     </div>
-                    {([1, 2, 3, 4, 5] as RankingSlot[]).map((slot) => {
-                      const isActive = currentAdminRank === slot;
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            onAdminSetRank(slot, project.id);
-                          }}
-                          className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors ${
-                            isActive
-                              ? 'bg-[#F5C542]/18 text-[#FDE68A]'
-                              : 'hover:bg-white/10 active:bg-white/15'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-3">
-                            <Trophy className="w-4 h-4 text-[#E5C158] shrink-0" />
-                            <span>Set as Rank {slot}</span>
-                          </span>
-                          {isActive && <Check className="w-4 h-4 text-[#FDE68A] shrink-0" />}
-                        </button>
-                      );
-                    })}
+                    <div className="grid grid-cols-5 gap-2 px-1">
+                      {([1, 2, 3, 4, 5] as RankingSlot[]).map((slot) => {
+                        const isActive = currentAdminRank === slot;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            aria-label={`Set position ${slot}`}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              onAdminSetRank(slot, project.id);
+                            }}
+                            className={`h-11 rounded-xl flex items-center justify-center font-bold tabular-nums text-[15px] transition-colors border ${
+                              isActive
+                                ? 'bg-[#F5C542] text-[#110C02] border-[#FDE68A]'
+                                : 'bg-white/[0.07] text-white border-white/14 active:bg-white/20'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <div className="my-1 border-t border-white/10" />
                   </>
+                )}
+                {onAdminEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onAdminEdit(project);
+                    }}
+                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left hover:bg-white/10 active:bg-white/15 transition-colors"
+                  >
+                    <Pencil className="w-4 h-4 text-[#7DD3FC] shrink-0" />
+                    <span>Edit details</span>
+                  </button>
                 )}
                 {onAdminDelete && (
                   <button
