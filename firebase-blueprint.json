@@ -1,0 +1,393 @@
+{
+  "entities": {
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Single screenshot or video gallery entry attached to a game or app.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable client-generated media identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": ["image", "video"],
+          "description": "Media asset type."
+        },
+        "url": {
+          "type": "string",
+          "description": "HTTPS/HTTP URL or compact compressed base64 image data URL.",
+          "minLength": 8,
+          "maxLength": 140000
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Optional poster/thumbnail URL for videos.",
+          "maxLength": 500
+        },
+        "alt": {
+          "type": "string",
+          "description": "Accessible caption or alt text.",
+          "maxLength": 140
+        },
+        "isCover": {
+          "type": "boolean",
+          "description": "Whether this item is selected as the main card cover."
+        }
+      },
+      "required": ["id", "type", "url"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "A user-submitted website, game, or app entry built from a single prompt.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the authenticated user who submitted the build.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project display title.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Discipline classification.",
+          "enum": ["Game", "App", "Dashboard"]
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short one-sentence description of the project.",
+          "minLength": 10,
+          "maxLength": 240
+        },
+        "prompt": {
+          "type": "string",
+          "description": "Verbatim single prompt used to build the project (minimum 50 words for new submissions).",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "promptWords": {
+          "type": "integer",
+          "description": "Word count of the prompt (minimum 50 on create)."
+        },
+        "aiPrompt": {
+          "type": "string",
+          "description": "Optional labeled AI-enhanced prompt version when preserving a short creator prompt.",
+          "maxLength": 3000
+        },
+        "promptSource": {
+          "type": "string",
+          "enum": ["creator", "ai-enhanced", "ai-generated"],
+          "description": "Provenance label distinguishing authentic creator prompts from AI-enhanced versions."
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Live HTTPS or HTTP URL of the submitted website, game, or app.",
+          "minLength": 8,
+          "maxLength": 300,
+          "pattern": "^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Public creator attribution name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Controls public visibility in the showcase archive."
+        },
+        "coverImageData": {
+          "type": "string",
+          "description": "Compressed cover image data URL (WebP, JPEG, or PNG) displayed on the project card.",
+          "maxLength": 200000,
+          "pattern": "^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$"
+        },
+        "media": {
+          "type": "array",
+          "description": "Ordered gallery items (max 8 entries: screenshots or hosted video URLs).",
+          "maxItems": 8,
+          "items": { "$ref": "#/entities/MediaItem" }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "summary",
+        "prompt",
+        "promptWords",
+        "websiteUrl",
+        "authorName",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "A saved showcase build reference belonging to a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this bookmark.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the bookmarked project.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["ownerId", "projectId", "createdAt"]
+    },
+    "FeaturedConfig": {
+      "title": "FeaturedConfig",
+      "description": "Owner-curated ranking placements 1 through 5 for Games and Apps, kept separate from real engagement metrics.",
+      "type": "object",
+      "properties": {
+        "slot1Id": {
+          "type": "string",
+          "description": "Game ID pinned to curated rank #1.",
+          "maxLength": 128
+        },
+        "slot2Id": {
+          "type": "string",
+          "description": "Game ID pinned to curated rank #2.",
+          "maxLength": 128
+        },
+        "slot3Id": {
+          "type": "string",
+          "description": "Game ID pinned to curated rank #3.",
+          "maxLength": 128
+        },
+        "slot4Id": {
+          "type": "string",
+          "description": "Game ID pinned to curated rank #4.",
+          "maxLength": 128
+        },
+        "slot5Id": {
+          "type": "string",
+          "description": "Game ID pinned to curated rank #5.",
+          "maxLength": 128
+        },
+        "appSlot1Id": {
+          "type": "string",
+          "description": "App ID pinned to curated rank #1.",
+          "maxLength": 128
+        },
+        "appSlot2Id": {
+          "type": "string",
+          "description": "App ID pinned to curated rank #2.",
+          "maxLength": 128
+        },
+        "appSlot3Id": {
+          "type": "string",
+          "description": "App ID pinned to curated rank #3.",
+          "maxLength": 128
+        },
+        "appSlot4Id": {
+          "type": "string",
+          "description": "App ID pinned to curated rank #4.",
+          "maxLength": 128
+        },
+        "appSlot5Id": {
+          "type": "string",
+          "description": "App ID pinned to curated rank #5.",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified owner who saved this configuration.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["updatedAt", "updatedBy"]
+    },
+    "DesignConfig": {
+      "title": "DesignConfig",
+      "description": "Visual website editor layout/theme configuration stored separately for private draft ('designDraft') and live public ('designPublished') versions.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "description": "Schema version number for layout config validation."
+        },
+        "configJson": {
+          "type": "string",
+          "description": "Serialized validated SiteDesignConfig JSON payload.",
+          "minLength": 2,
+          "maxLength": 25000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified owner who saved or published this design configuration.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["version", "configJson", "updatedAt", "updatedBy"]
+    },
+    "CatalogOverride": {
+      "title": "CatalogOverride",
+      "description": "Owner-managed metadata, media gallery, and banner override for any catalog or submitted game/app.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Override display title.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Override discipline classification.",
+          "enum": ["Game", "App", "Dashboard"]
+        },
+        "genre": {
+          "type": "string",
+          "description": "Override genre or segment label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "summary": {
+          "type": "string",
+          "description": "Override short summary.",
+          "minLength": 10,
+          "maxLength": 240
+        },
+        "prompt": {
+          "type": "string",
+          "description": "Override prompt text.",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "promptWords": {
+          "type": "integer",
+          "description": "Word count of override prompt."
+        },
+        "aiPrompt": {
+          "type": "string",
+          "description": "Optional labeled AI-enhanced prompt version.",
+          "maxLength": 3000
+        },
+        "promptSource": {
+          "type": "string",
+          "enum": ["creator", "ai-enhanced", "ai-generated"],
+          "description": "Provenance label for the prompt."
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Override live URL.",
+          "minLength": 8,
+          "maxLength": 300,
+          "pattern": "^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Override creator name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "External HTTPS/HTTP banner image URL override.",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "coverImageData": {
+          "type": "string",
+          "description": "Compressed base64 banner image override (WebP, JPEG, or PNG).",
+          "maxLength": 200000,
+          "pattern": "^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$"
+        },
+        "media": {
+          "type": "array",
+          "description": "Ordered gallery items (max 8 entries).",
+          "maxItems": 8,
+          "items": { "$ref": "#/entities/MediaItem" }
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "When true, hides this item from public listings."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "When true, permanently removes this bundled catalog entry from the app and owner lists."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified owner who saved this override.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Community single-prompt showcase builds submitted by signed-in users."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Per-user saved showcase project bookmarks synced across devices."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/DesignConfig" },
+      "description": "Site-wide configuration: 'featured' (public read, owner write), 'designPublished' (public read, owner write), and 'designDraft' (strictly owner-only read & write)."
+    },
+    "/catalogOverrides/{projectId}": {
+      "schema": { "$ref": "#/entities/CatalogOverride" },
+      "description": "Owner-only overrides for catalog entry details, galleries, visibility, and banner images."
+    }
+  }
+}
