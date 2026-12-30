@@ -390,15 +390,54 @@ export function CustomizeEditorPanel({
                   unit={deviceLayout.maxRows === 0 ? ' (all)' : ''}
                   onChange={(v) => updateLayout('maxRows', v)}
                 />
-                <RangeControl
-                  label="Side padding"
-                  value={deviceLayout.paddingX}
-                  min={8}
-                  max={80}
-                  step={2}
-                  unit="px"
-                  onChange={(v) => updateLayout('paddingX', v)}
-                />
+                <div className="space-y-1.5">
+                  <RangeControl
+                    label="Side padding"
+                    value={deviceLayout.paddingX}
+                    min={0}
+                    max={160}
+                    step={2}
+                    unit="px"
+                    onChange={(v) => updateLayout('paddingX', v)}
+                  />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      activeDevice === 'mobile'
+                        ? [
+                            { label: 'Compact', value: 8 },
+                            { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.mobile.paddingX },
+                            { label: 'Wide', value: 24 },
+                          ]
+                        : activeDevice === 'tablet'
+                          ? [
+                              { label: 'Compact', value: 16 },
+                              { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingX },
+                              { label: 'Wide', value: 48 },
+                            ]
+                          : [
+                              { label: 'Compact', value: 24 },
+                              { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingX },
+                              { label: 'Wide', value: 96 },
+                            ]
+                    ).map((preset) => {
+                      const active = deviceLayout.paddingX === preset.value;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => updateLayout('paddingX', preset.value)}
+                          className={`py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                            active
+                              ? 'bg-[#38BDF8]/25 border-[#7DD3FC] text-white'
+                              : 'bg-white/[0.04] border-white/12 text-white/75 hover:bg-white/[0.1] hover:text-white'
+                          }`}
+                        >
+                          {preset.label} ({preset.value}px)
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <RangeControl
                   label="Section vertical padding"
                   value={deviceLayout.paddingY}
@@ -412,7 +451,7 @@ export function CustomizeEditorPanel({
                   label="Max page width"
                   value={deviceLayout.maxWidth}
                   min={activeDevice === 'mobile' ? 600 : 1024}
-                  max={2200}
+                  max={2400}
                   step={20}
                   unit="px"
                   onChange={(v) => updateLayout('maxWidth', v)}

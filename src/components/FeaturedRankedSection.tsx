@@ -155,9 +155,9 @@ export function FeaturedRankedSection({
       as="section"
       ariaLabelledBy="featured-heading"
       style={{
-        maxWidth: maxWidthPx ? `${maxWidthPx}px` : undefined,
-        paddingLeft: paddingXPx ? `${paddingXPx}px` : undefined,
-        paddingRight: paddingXPx ? `${paddingXPx}px` : undefined,
+        maxWidth: maxWidthPx !== undefined ? `${maxWidthPx}px` : undefined,
+        paddingLeft: paddingXPx !== undefined ? `${paddingXPx}px` : undefined,
+        paddingRight: paddingXPx !== undefined ? `${paddingXPx}px` : undefined,
       }}
       className="scroll-mt-16 py-4 md:pt-3 md:pb-6 lg:py-6"
     >

@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Wand2,
@@ -60,6 +61,7 @@ interface AdminPanelModalProps {
   onDeleteSubmission: (projectId: string) => Promise<void>;
   onRequestDelete?: (project: ShowcaseProject) => void;
   onCreateEntry: (payload: SubmitProjectPayload) => Promise<void>;
+  onOpenCustomizer?: () => void;
 }
 
 const CATEGORIES: ProjectCategory[] = ['Game', 'App', 'Dashboard'];
@@ -80,6 +82,7 @@ export function AdminPanelModal({
   onDeleteSubmission,
   onRequestDelete,
   onCreateEntry,
+  onOpenCustomizer,
 }: AdminPanelModalProps) {
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<AdminTab>(initialTab);
@@ -515,6 +518,16 @@ export function AdminPanelModal({
                 </button>
               );
             })}
+            {onOpenCustomizer && (
+              <button
+                type="button"
+                onClick={onOpenCustomizer}
+                className="ml-auto inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold bg-[#38BDF8]/18 hover:bg-[#38BDF8]/28 border border-[#7DD3FC]/35 text-[#BAE6FD] transition-colors whitespace-nowrap shrink-0"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Layout &amp; Padding</span>
+              </button>
+            )}
           </div>
         )}
 

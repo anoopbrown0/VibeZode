@@ -326,9 +326,9 @@ export function AiToolsHeader({
       {/* Main layout maximized horizontally */}
       <div
         style={{
-          maxWidth: maxWidthPx ? `${maxWidthPx}px` : undefined,
-          paddingLeft: paddingXPx ? `${paddingXPx}px` : undefined,
-          paddingRight: paddingXPx ? `${paddingXPx}px` : undefined,
+          maxWidth: maxWidthPx !== undefined ? `${maxWidthPx}px` : undefined,
+          paddingLeft: paddingXPx !== undefined ? `${paddingXPx}px` : undefined,
+          paddingRight: paddingXPx !== undefined ? `${paddingXPx}px` : undefined,
         }}
         className={`relative z-10 ${SECTION_CONTAINER_CLASS} grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 lg:gap-8 items-start`}
       >

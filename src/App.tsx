@@ -1319,7 +1319,10 @@ export default function App() {
 
             {/* Mobile-only AI tools strip displayed on the white section directly above Prompt of the Month */}
             {!searchQuery.trim() && (
-              <div className={`md:hidden ${SECTION_CONTAINER_CLASS} pt-3.5 pb-1 space-y-1.5`}>
+              <div
+                style={containerStyleOverride}
+                className={`md:hidden ${SECTION_CONTAINER_CLASS} pt-3.5 pb-1 space-y-1.5`}
+              >
                 <div
                   role="group"
                   aria-label="Filter by AI tool"
@@ -2039,6 +2042,13 @@ export default function App() {
           onDeleteSubmission={handleDeleteProject}
           onRequestDelete={(project) => setPendingDelete(project)}
           onCreateEntry={handleCreateSubmission}
+          onOpenCustomizer={() => {
+            setAdminOpen(false);
+            setDesignStatus('');
+            setDesignError('');
+            setCustomizeDevice(viewportBreakpoint);
+            setCustomizeMode(true);
+          }}
         />
       )}
 

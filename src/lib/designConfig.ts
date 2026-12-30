@@ -5,7 +5,7 @@ import { isOwnerUser, SITE_CONFIG_COLLECTION } from './admin';
 
 export const DESIGN_PUBLISHED_DOC_ID = 'designPublished';
 export const DESIGN_DRAFT_DOC_ID = 'designDraft';
-export const DESIGN_CONFIG_VERSION = 1;
+export const DESIGN_CONFIG_VERSION = 2;
 
 export type DeviceBreakpoint = 'desktop' | 'tablet' | 'mobile';
 export type AiIconColorMode = 'brand' | 'white' | 'black';
@@ -14,9 +14,9 @@ export type BannerElementKey = 'heading' | 'subheading' | 'search' | 'aiTools' |
 export type CardLayoutMode = 'standard' | 'full-bleed';
 
 export interface DeviceLayoutConfig {
-  paddingX: number; // px (8–80)
+  paddingX: number; // px (0–160)
   paddingY: number; // px (4–64)
-  maxWidth: number; // px (1024–2200)
+  maxWidth: number; // px (600–2400)
   columns: number; // 1–6
   maxRows: number; // 0 = unlimited, or 1–12
   rowGap: number; // px (8–48)
@@ -65,9 +65,9 @@ export interface SiteDesignConfig {
 export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
   layouts: {
     desktop: {
-      paddingX: 20,
-      paddingY: 16,
-      maxWidth: 1920,
+      paddingX: 56,
+      paddingY: 24,
+      maxWidth: 1600,
       columns: 5,
       maxRows: 0,
       rowGap: 20,
@@ -75,8 +75,8 @@ export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
       cardScale: 1,
     },
     tablet: {
-      paddingX: 16,
-      paddingY: 14,
+      paddingX: 28,
+      paddingY: 20,
       maxWidth: 1200,
       columns: 3,
       maxRows: 0,
@@ -85,8 +85,8 @@ export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
       cardScale: 1,
     },
     mobile: {
-      paddingX: 12,
-      paddingY: 12,
+      paddingX: 16,
+      paddingY: 16,
       maxWidth: 640,
       columns: 2,
       maxRows: 0,
@@ -161,9 +161,9 @@ function cleanLayout(raw: unknown, fallback: DeviceLayoutConfig): DeviceLayoutCo
   if (!raw || typeof raw !== 'object') return { ...fallback };
   const obj = raw as Record<string, unknown>;
   return {
-    paddingX: Math.round(clampNum(obj.paddingX, 8, 80, fallback.paddingX)),
+    paddingX: Math.round(clampNum(obj.paddingX, 0, 160, fallback.paddingX)),
     paddingY: Math.round(clampNum(obj.paddingY, 4, 64, fallback.paddingY)),
-    maxWidth: Math.round(clampNum(obj.maxWidth, 600, 2200, fallback.maxWidth)),
+    maxWidth: Math.round(clampNum(obj.maxWidth, 600, 2400, fallback.maxWidth)),
     columns: Math.round(clampNum(obj.columns, 1, 6, fallback.columns)),
     maxRows: Math.round(clampNum(obj.maxRows, 0, 12, fallback.maxRows)),
     rowGap: Math.round(clampNum(obj.rowGap, 8, 48, fallback.rowGap)),
@@ -252,15 +252,46 @@ export function validateDesignConfigForPublish(config: SiteDesignConfig): string
   return null;
 }
 
+function migrateLegacyPaddingIfNeeded(
+  config: SiteDesignConfig,
+  version: unknown
+): SiteDesignConfig {
+  const numVersion = typeof version === 'number' ? version : 1;
+  if (numVersion >= 2) return config;
+
+  // Upgrade only untouched v1 default padding/maxWidth values so future admin overrides stick.
+  const next = structuredClone(config);
+  if (next.layouts.desktop.paddingX === 20 && next.layouts.desktop.maxWidth === 1920) {
+    next.layouts.desktop.paddingX = DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingX;
+    next.layouts.desktop.maxWidth = DEFAULT_DESIGN_CONFIG.layouts.desktop.maxWidth;
+    if (next.layouts.desktop.paddingY === 16) {
+      next.layouts.desktop.paddingY = DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingY;
+    }
+  }
+  if (next.layouts.tablet.paddingX === 16) {
+    next.layouts.tablet.paddingX = DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingX;
+    if (next.layouts.tablet.paddingY === 14) {
+      next.layouts.tablet.paddingY = DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingY;
+    }
+  }
+  if (next.layouts.mobile.paddingX === 12) {
+    next.layouts.mobile.paddingX = DEFAULT_DESIGN_CONFIG.layouts.mobile.paddingX;
+    if (next.layouts.mobile.paddingY === 12) {
+      next.layouts.mobile.paddingY = DEFAULT_DESIGN_CONFIG.layouts.mobile.paddingY;
+    }
+  }
+  return next;
+}
+
 export async function fetchPublishedDesign(): Promise<SiteDesignConfig> {
   const path = `${SITE_CONFIG_COLLECTION}/${DESIGN_PUBLISHED_DOC_ID}`;
   try {
     const snap = await getDoc(doc(db, SITE_CONFIG_COLLECTION, DESIGN_PUBLISHED_DOC_ID));
     if (!snap.exists()) return structuredClone(DEFAULT_DESIGN_CONFIG);
-    const data = snap.data() as { configJson?: string };
+    const data = snap.data() as { configJson?: string; version?: number };
     if (typeof data.configJson !== 'string') return structuredClone(DEFAULT_DESIGN_CONFIG);
     const parsed = JSON.parse(data.configJson);
-    return sanitizeDesignConfig(parsed);
+    return migrateLegacyPaddingIfNeeded(sanitizeDesignConfig(parsed), data.version);
   } catch (error) {
     console.warn(`Could not load ${path}:`, error);
     return structuredClone(DEFAULT_DESIGN_CONFIG);
@@ -273,9 +304,9 @@ export async function fetchDraftDesign(user: User | null): Promise<SiteDesignCon
   try {
     const snap = await getDoc(doc(db, SITE_CONFIG_COLLECTION, DESIGN_DRAFT_DOC_ID));
     if (!snap.exists()) return null;
-    const data = snap.data() as { configJson?: string };
+    const data = snap.data() as { configJson?: string; version?: number };
     if (typeof data.configJson !== 'string') return null;
-    return sanitizeDesignConfig(JSON.parse(data.configJson));
+    return migrateLegacyPaddingIfNeeded(sanitizeDesignConfig(JSON.parse(data.configJson)), data.version);
   } catch (error) {
     console.warn(`Could not load ${path}:`, error);
     return null;

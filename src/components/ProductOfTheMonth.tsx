@@ -67,9 +67,9 @@ export function ProductOfTheMonth({
       as="section"
       ariaLabelledBy="potm-heading"
       style={{
-        maxWidth: maxWidthPx ? `${maxWidthPx}px` : undefined,
-        paddingLeft: paddingXPx ? `${paddingXPx}px` : undefined,
-        paddingRight: paddingXPx ? `${paddingXPx}px` : undefined,
+        maxWidth: maxWidthPx !== undefined ? `${maxWidthPx}px` : undefined,
+        paddingLeft: paddingXPx !== undefined ? `${paddingXPx}px` : undefined,
+        paddingRight: paddingXPx !== undefined ? `${paddingXPx}px` : undefined,
       }}
       className="relative z-10 scroll-mt-16 py-4 md:pt-16 md:pb-2 lg:py-6"
     >
