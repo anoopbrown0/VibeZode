@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const CACHE_STORAGE_KEY = 'vibezode_img_focus_v1';
+const CACHE_STORAGE_KEY = 'vibezode_img_focus_v2';
 const MAX_CACHE_ENTRIES = 600;
 const MAX_CONCURRENT_PROBES = 4;
 
@@ -48,6 +48,11 @@ const probeQueue: ProbeTask[] = [];
 let activeProbes = 0;
 
 function computeWeightedObjectPosition(img: HTMLImageElement): string {
+  // Portrait screenshots (e.g. mobile/app previews) keep their top hero, name, and logo visible.
+  if (img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 1.05) {
+    return '50% 0%';
+  }
+
   const sampleW = 48;
   const sampleH = 27;
   const canvas = document.createElement('canvas');

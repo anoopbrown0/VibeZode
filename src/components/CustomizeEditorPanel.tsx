@@ -410,14 +410,14 @@ export function CustomizeEditorPanel({
                           ]
                         : activeDevice === 'tablet'
                           ? [
-                              { label: 'Compact', value: 16 },
+                              { label: 'Compact', value: 12 },
                               { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingX },
-                              { label: 'Wide', value: 48 },
+                              { label: 'Wide', value: 36 },
                             ]
                           : [
-                              { label: 'Compact', value: 24 },
+                              { label: 'Compact', value: 20 },
                               { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingX },
-                              { label: 'Wide', value: 96 },
+                              { label: 'Wide', value: 80 },
                             ]
                     ).map((preset) => {
                       const active = deviceLayout.paddingX === preset.value;

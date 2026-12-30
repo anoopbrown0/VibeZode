@@ -5,12 +5,16 @@ import {
   Gamepad2,
   ImagePlus,
   LayoutGrid,
+  Monitor,
   Plus,
   RotateCcw,
   Search,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
+  Tablet,
   Trash2,
   Wand2,
   X,
@@ -27,6 +31,12 @@ import {
   type FeaturedPlacements,
   type FeaturedSlotValues,
 } from '../lib/admin';
+import {
+  DEFAULT_DESIGN_CONFIG,
+  type DeviceBreakpoint,
+  type DeviceLayoutConfig,
+  type SiteDesignConfig,
+} from '../lib/designConfig';
 import { processCoverImageFile } from '../lib/imageUpload';
 import {
   resolveCoverFromMedia,
@@ -43,7 +53,7 @@ import { AdminImportTab } from './AdminImportTab';
 import { MediaManager } from './MediaManager';
 import type { SubmitProjectPayload } from './SubmitPromptModal';
 
-type AdminTab = 'featured' | 'manage' | 'add' | 'import';
+type AdminTab = 'featured' | 'manage' | 'add' | 'import' | 'settings';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -52,6 +62,7 @@ interface AdminPanelModalProps {
   rawProjects: ShowcaseProject[];
   overrides: Record<string, CatalogOverrideDoc>;
   featured: FeaturedPlacements;
+  designConfig?: SiteDesignConfig;
   initialProjectId?: string | null;
   initialTab?: AdminTab;
   onClose: () => void;
@@ -61,6 +72,7 @@ interface AdminPanelModalProps {
   onDeleteSubmission: (projectId: string) => Promise<void>;
   onRequestDelete?: (project: ShowcaseProject) => void;
   onCreateEntry: (payload: SubmitProjectPayload) => Promise<void>;
+  onSaveLayoutSettings?: (nextConfig: SiteDesignConfig) => Promise<void>;
   onOpenCustomizer?: () => void;
 }
 
@@ -73,6 +85,7 @@ export function AdminPanelModal({
   rawProjects,
   overrides,
   featured,
+  designConfig,
   initialProjectId = null,
   initialTab = 'featured',
   onClose,
@@ -82,6 +95,7 @@ export function AdminPanelModal({
   onDeleteSubmission,
   onRequestDelete,
   onCreateEntry,
+  onSaveLayoutSettings,
   onOpenCustomizer,
 }: AdminPanelModalProps) {
   const isMobile = useIsMobile();
@@ -133,12 +147,17 @@ export function AdminPanelModal({
   const [newSummary, setNewSummary] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newMedia, setNewMedia] = useState<ProjectMediaItem[]>([]);
+  const [settingsDevice, setSettingsDevice] = useState<DeviceBreakpoint>('desktop');
+  const [settingsDraft, setSettingsDraft] = useState<SiteDesignConfig>(() =>
+    structuredClone(designConfig ?? DEFAULT_DESIGN_CONFIG)
+  );
 
   useEffect(() => {
     if (!isOpen) return;
     setTab(isMobile ? 'import' : initialTab);
     setStatusMessage('');
     setErrorMessage('');
+    setSettingsDraft(structuredClone(designConfig ?? DEFAULT_DESIGN_CONFIG));
     setGameSlots([
       featured.slot1Id,
       featured.slot2Id,
@@ -495,6 +514,7 @@ export function AdminPanelModal({
               { id: 'featured' as AdminTab, label: 'Rankings 1–5', icon: Sparkles },
               { id: 'manage' as AdminTab, label: 'Edit & Banners', icon: ImagePlus },
               { id: 'add' as AdminTab, label: 'Add Entry', icon: Plus },
+              { id: 'settings' as AdminTab, label: 'Settings', icon: Settings },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -525,7 +545,7 @@ export function AdminPanelModal({
                 className="ml-auto inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold bg-[#38BDF8]/18 hover:bg-[#38BDF8]/28 border border-[#7DD3FC]/35 text-[#BAE6FD] transition-colors whitespace-nowrap shrink-0"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Layout &amp; Padding</span>
+                <span>Live Customizer</span>
               </button>
             )}
           </div>
@@ -1094,6 +1114,209 @@ export function AdminPanelModal({
               </div>
             </form>
           )}
+
+          {!isMobile && tab === 'settings' && (() => {
+            const devLayout = settingsDraft.layouts[settingsDevice];
+            const updateSettingsLayout = <K extends keyof DeviceLayoutConfig>(
+              key: K,
+              value: DeviceLayoutConfig[K]
+            ) => {
+              setSettingsDraft((prev) => ({
+                ...prev,
+                layouts: {
+                  ...prev.layouts,
+                  [settingsDevice]: {
+                    ...prev.layouts[settingsDevice],
+                    [key]: value,
+                  },
+                },
+              }));
+            };
+            const presets =
+              settingsDevice === 'mobile'
+                ? [
+                    { label: 'Compact', value: 8 },
+                    { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.mobile.paddingX },
+                    { label: 'Wide', value: 24 },
+                  ]
+                : settingsDevice === 'tablet'
+                  ? [
+                      { label: 'Compact', value: 12 },
+                      { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingX },
+                      { label: 'Wide', value: 36 },
+                    ]
+                  : [
+                      { label: 'Compact', value: 20 },
+                      { label: 'Default', value: DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingX },
+                      { label: 'Wide', value: 80 },
+                    ];
+
+            return (
+              <div className="max-w-2xl space-y-5">
+                <div className="rounded-xl bg-[#0D1A33]/70 border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-white">Padding &amp; Page Width</h3>
+                    <p className="text-[12.5px] text-[#94A3B8] mt-0.5">
+                      Set the default side padding and max width across the entire site. Saved changes load instantly with no jump.
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#040914] border border-white/10">
+                    {(
+                      [
+                        { id: 'desktop' as DeviceBreakpoint, label: 'Desktop', icon: Monitor },
+                        { id: 'tablet' as DeviceBreakpoint, label: 'Tablet', icon: Tablet },
+                        { id: 'mobile' as DeviceBreakpoint, label: 'Mobile', icon: Smartphone },
+                      ] as const
+                    ).map((d) => {
+                      const Icon = d.icon;
+                      const active = settingsDevice === d.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setSettingsDevice(d.id)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-white text-[#060E1D]'
+                              : 'text-[#CBD5E1] hover:text-white hover:bg-white/10'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{d.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#040914]/70 p-5 space-y-5">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="font-semibold text-white">Side padding ({settingsDevice})</span>
+                      <span className="font-mono font-bold tabular-nums text-[#7DD3FC]">
+                        {devLayout.paddingX}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={160}
+                      step={2}
+                      value={devLayout.paddingX}
+                      onChange={(e) => updateSettingsLayout('paddingX', Number(e.target.value))}
+                      className="w-full accent-[#38BDF8] h-1.5 rounded-lg bg-white/15 cursor-pointer"
+                    />
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      {presets.map((preset) => {
+                        const active = devLayout.paddingX === preset.value;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => updateSettingsLayout('paddingX', preset.value)}
+                            className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold border transition-colors ${
+                              active
+                                ? 'bg-[#38BDF8]/25 border-[#7DD3FC] text-white'
+                                : 'bg-white/[0.04] border-white/12 text-[#CBD5E1] hover:bg-white/[0.1] hover:text-white'
+                            }`}
+                          >
+                            {preset.label} ({preset.value}px)
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="font-semibold text-white">Section vertical padding</span>
+                      <span className="font-mono font-bold tabular-nums text-[#7DD3FC]">
+                        {devLayout.paddingY}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={4}
+                      max={64}
+                      step={2}
+                      value={devLayout.paddingY}
+                      onChange={(e) => updateSettingsLayout('paddingY', Number(e.target.value))}
+                      className="w-full accent-[#38BDF8] h-1.5 rounded-lg bg-white/15 cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="font-semibold text-white">Max page width</span>
+                      <span className="font-mono font-bold tabular-nums text-[#7DD3FC]">
+                        {devLayout.maxWidth}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={settingsDevice === 'mobile' ? 600 : 1024}
+                      max={2400}
+                      step={20}
+                      value={devLayout.maxWidth}
+                      onChange={(e) => updateSettingsLayout('maxWidth', Number(e.target.value))}
+                      className="w-full accent-[#38BDF8] h-1.5 rounded-lg bg-white/15 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const def = DEFAULT_DESIGN_CONFIG.layouts[settingsDevice];
+                      setSettingsDraft((prev) => ({
+                        ...prev,
+                        layouts: {
+                          ...prev.layouts,
+                          [settingsDevice]: {
+                            ...prev.layouts[settingsDevice],
+                            paddingX: def.paddingX,
+                            paddingY: def.paddingY,
+                            maxWidth: def.maxWidth,
+                          },
+                        },
+                      }));
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[13px] font-semibold text-white transition-colors disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset {settingsDevice} default</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy || !onSaveLayoutSettings}
+                    onClick={async () => {
+                      if (!onSaveLayoutSettings) return;
+                      setBusy(true);
+                      setErrorMessage('');
+                      setStatusMessage('');
+                      try {
+                        await onSaveLayoutSettings(settingsDraft);
+                        flashSuccess('Padding settings saved & published live.');
+                      } catch (err) {
+                        setErrorMessage(
+                          err instanceof Error ? err.message : 'Could not save padding settings.'
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#E2E8F0] text-[#060E1D] text-[13px] font-bold transition-colors disabled:opacity-50"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{busy ? 'Saving...' : 'Save & Publish Live'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {(isMobile || tab === 'import') && user && (
             <AdminImportTab

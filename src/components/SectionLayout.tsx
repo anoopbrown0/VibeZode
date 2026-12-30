@@ -12,7 +12,7 @@ import { ProjectCard } from './ProjectCard';
  * Updating any constant or component here automatically updates every section.
  */
 export const SECTION_CONTAINER_CLASS =
-  'w-full max-w-[1600px] mx-auto px-4 md:px-7 lg:px-14';
+  'w-full max-w-[1484px] mx-auto px-3 md:px-4 lg:px-[42px]';
 
 export const SECTION_PADDING_Y_CLASS = 'py-4 md:py-6';
 

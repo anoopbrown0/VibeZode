@@ -65,9 +65,9 @@ export interface SiteDesignConfig {
 export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
   layouts: {
     desktop: {
-      paddingX: 56,
-      paddingY: 24,
-      maxWidth: 1600,
+      paddingX: 42,
+      paddingY: 16,
+      maxWidth: 1484,
       columns: 5,
       maxRows: 0,
       rowGap: 20,
@@ -75,8 +75,8 @@ export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
       cardScale: 1,
     },
     tablet: {
-      paddingX: 28,
-      paddingY: 20,
+      paddingX: 16,
+      paddingY: 14,
       maxWidth: 1200,
       columns: 3,
       maxRows: 0,
@@ -85,8 +85,8 @@ export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
       cardScale: 1,
     },
     mobile: {
-      paddingX: 16,
-      paddingY: 16,
+      paddingX: 12,
+      paddingY: 12,
       maxWidth: 640,
       columns: 2,
       maxRows: 0,
@@ -252,35 +252,26 @@ export function validateDesignConfigForPublish(config: SiteDesignConfig): string
   return null;
 }
 
-function migrateLegacyPaddingIfNeeded(
-  config: SiteDesignConfig,
-  version: unknown
-): SiteDesignConfig {
-  const numVersion = typeof version === 'number' ? version : 1;
-  if (numVersion >= 2) return config;
+const DESIGN_CACHE_STORAGE_KEY = 'vibezode_published_design_v2';
 
-  // Upgrade only untouched v1 default padding/maxWidth values so future admin overrides stick.
-  const next = structuredClone(config);
-  if (next.layouts.desktop.paddingX === 20 && next.layouts.desktop.maxWidth === 1920) {
-    next.layouts.desktop.paddingX = DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingX;
-    next.layouts.desktop.maxWidth = DEFAULT_DESIGN_CONFIG.layouts.desktop.maxWidth;
-    if (next.layouts.desktop.paddingY === 16) {
-      next.layouts.desktop.paddingY = DEFAULT_DESIGN_CONFIG.layouts.desktop.paddingY;
-    }
+export function readCachedPublishedDesign(): SiteDesignConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DESIGN_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizeDesignConfig(JSON.parse(raw));
+  } catch {
+    return null;
   }
-  if (next.layouts.tablet.paddingX === 16) {
-    next.layouts.tablet.paddingX = DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingX;
-    if (next.layouts.tablet.paddingY === 14) {
-      next.layouts.tablet.paddingY = DEFAULT_DESIGN_CONFIG.layouts.tablet.paddingY;
-    }
+}
+
+export function writeCachedPublishedDesign(config: SiteDesignConfig): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DESIGN_CACHE_STORAGE_KEY, JSON.stringify(sanitizeDesignConfig(config)));
+  } catch {
+    // ignore storage errors
   }
-  if (next.layouts.mobile.paddingX === 12) {
-    next.layouts.mobile.paddingX = DEFAULT_DESIGN_CONFIG.layouts.mobile.paddingX;
-    if (next.layouts.mobile.paddingY === 12) {
-      next.layouts.mobile.paddingY = DEFAULT_DESIGN_CONFIG.layouts.mobile.paddingY;
-    }
-  }
-  return next;
 }
 
 export async function fetchPublishedDesign(): Promise<SiteDesignConfig> {
@@ -290,11 +281,12 @@ export async function fetchPublishedDesign(): Promise<SiteDesignConfig> {
     if (!snap.exists()) return structuredClone(DEFAULT_DESIGN_CONFIG);
     const data = snap.data() as { configJson?: string; version?: number };
     if (typeof data.configJson !== 'string') return structuredClone(DEFAULT_DESIGN_CONFIG);
-    const parsed = JSON.parse(data.configJson);
-    return migrateLegacyPaddingIfNeeded(sanitizeDesignConfig(parsed), data.version);
+    const clean = sanitizeDesignConfig(JSON.parse(data.configJson));
+    writeCachedPublishedDesign(clean);
+    return clean;
   } catch (error) {
     console.warn(`Could not load ${path}:`, error);
-    return structuredClone(DEFAULT_DESIGN_CONFIG);
+    return readCachedPublishedDesign() ?? structuredClone(DEFAULT_DESIGN_CONFIG);
   }
 }
 
@@ -306,7 +298,7 @@ export async function fetchDraftDesign(user: User | null): Promise<SiteDesignCon
     if (!snap.exists()) return null;
     const data = snap.data() as { configJson?: string; version?: number };
     if (typeof data.configJson !== 'string') return null;
-    return migrateLegacyPaddingIfNeeded(sanitizeDesignConfig(JSON.parse(data.configJson)), data.version);
+    return sanitizeDesignConfig(JSON.parse(data.configJson));
   } catch (error) {
     console.warn(`Could not load ${path}:`, error);
     return null;
@@ -351,6 +343,7 @@ export async function publishDesign(user: User, config: SiteDesignConfig): Promi
       updatedBy: user.uid,
       updatedAt: serverTimestamp(),
     });
+    writeCachedPublishedDesign(clean);
     return clean;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

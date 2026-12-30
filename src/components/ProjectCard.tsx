@@ -171,7 +171,7 @@ export function ProjectCard({
         menuOpen ? 'z-50' : 'hover:-translate-y-0.5'
       } ${
         isFullBleed
-          ? 'aspect-[16/10] sm:aspect-[16/9] bg-[#070D1A] border-white/[0.14] shadow-[0_6px_22px_-12px_rgba(2,6,23,0.45)] hover:shadow-[0_18px_36px_-14px_rgba(2,6,23,0.75)] hover:border-white/[0.3]'
+          ? 'aspect-[16/10] bg-[#070D1A] border-white/[0.14] shadow-[0_6px_22px_-12px_rgba(2,6,23,0.45)] hover:shadow-[0_18px_36px_-14px_rgba(2,6,23,0.75)] hover:border-white/[0.3]'
           : cardDarkOverlay
             ? 'bg-[#070D1A] border-white/[0.12] shadow-[0_6px_20px_-14px_rgba(2,6,23,0.5)] hover:shadow-[0_16px_32px_-16px_rgba(0,0,0,0.8)] hover:border-white/[0.25]'
             : 'border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#0B1221] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-[0_12px_28px_-14px_rgba(15,23,42,0.22)] dark:hover:shadow-[0_16px_32px_-16px_rgba(0,0,0,0.8)] hover:border-[#CBD5E1] dark:hover:border-white/[0.2]'
@@ -181,7 +181,7 @@ export function ProjectCard({
         className={
           isFullBleed
             ? 'absolute inset-0 rounded-[11px] sm:rounded-[15px] overflow-hidden bg-[#070D1A]'
-            : 'relative aspect-[16/9] w-full shrink-0 rounded-t-[11px] sm:rounded-t-[15px] overflow-hidden bg-[#F1F5F9] dark:bg-[#0F172A] border-b border-black/[0.05] dark:border-white/[0.06]'
+            : 'relative aspect-[16/10] w-full shrink-0 rounded-t-[11px] sm:rounded-t-[15px] overflow-hidden bg-[#F1F5F9] dark:bg-[#0F172A] border-b border-black/[0.05] dark:border-white/[0.06]'
         }
       >
         {project.imageUrl && !imgFailed ? (
@@ -565,15 +565,15 @@ export function ProjectCard({
           document.body
         )}
 
-      {/* Card face: on narrow cards title takes full left row and stats sit right below; on wider cards left title + right stats stay single-line */}
+      {/* Card face: title on the left (up to 2 lines) aligned on the same row as single-line play & like stats on the right */}
       <div
-        className={`relative z-10 flex flex-col justify-center gap-1 min-w-0 overflow-hidden px-2.5 py-2 sm:px-3 sm:py-2.5 lg:px-3.5 lg:py-3 ${
+        className={`relative z-10 flex flex-col justify-center gap-1 min-w-0 overflow-hidden px-2 py-2 sm:px-3 sm:py-2.5 lg:px-3.5 lg:py-3 ${
           isFullBleed ? 'mt-auto' : 'flex-1'
         }`}
       >
-        <div className="flex flex-col gap-0.5 @[13.5rem]:flex-row @[13.5rem]:items-center @[13.5rem]:justify-between @[13.5rem]:gap-2 min-w-0">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           <h3
-            className={`font-display text-[12.5px] sm:text-[13.5px] font-bold tracking-[-0.02em] leading-snug transition-colors truncate min-w-0 ${
+            className={`font-display text-[11.5px] sm:text-[13.5px] font-bold tracking-[-0.02em] leading-[1.2] sm:leading-snug transition-colors line-clamp-2 break-words min-w-0 flex-1 ${
               useDarkContent
                 ? 'text-white group-hover:text-[#FDE68A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
                 : 'text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#FBBF24]'
@@ -583,7 +583,7 @@ export function ProjectCard({
           </h3>
 
           <div
-            className={`flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 text-[11px] sm:text-[12px] tabular-nums self-end @[13.5rem]:self-auto ${
+            className={`flex items-center justify-end gap-1 sm:gap-2 shrink-0 whitespace-nowrap text-[10.5px] sm:text-[12px] tabular-nums ${
               useDarkContent
                 ? 'text-white/90'
                 : 'text-[#64748B] dark:text-[#94A3B8]'
@@ -612,7 +612,7 @@ export function ProjectCard({
               }}
               aria-label={isLiked ? `Unlike ${project.title}` : `Like ${project.title}`}
               aria-pressed={isLiked}
-              className={`inline-flex items-center gap-0.5 sm:gap-1 rounded-full px-1.5 py-0.5 -mr-1 shrink-0 transition-colors ${
+              className={`inline-flex items-center gap-0.5 sm:gap-1 rounded-full px-1 py-0.5 -mr-0.5 sm:px-1.5 sm:-mr-1 shrink-0 transition-colors ${
                 isLiked
                   ? useDarkContent
                     ? 'text-rose-300 bg-rose-500/25'

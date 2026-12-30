@@ -53,6 +53,13 @@ interface LeaderboardProps {
 const INITIAL_COUNT = 40;
 const LOAD_STEP = 40;
 
+function getPlayBarPercent(plays: number, maxPlays: number): number {
+  if (plays <= 0 || maxPlays <= 0) return 0;
+  // Log scale keeps #1 at 100% while keeping lower ranks visibly proportional instead of flat at 4%.
+  const ratio = Math.log1p(plays) / Math.log1p(maxPlays);
+  return Math.max(6, Math.min(100, Math.round(ratio * 100)));
+}
+
 function isThreeDGame(project: ShowcaseProject): boolean {
   if (project.category !== 'Game') return false;
   const hay = [
@@ -139,7 +146,10 @@ export function Leaderboard({
     });
   }, [activeItems, normalizedQuery]);
 
-  const maxPlays = rankedGames[0]?.plays ?? 1;
+  const maxPlays = useMemo(
+    () => Math.max(1, ...rankedGames.map((g) => g.plays ?? 0)),
+    [rankedGames]
+  );
   const totalPlays = useMemo(
     () => rankedGames.reduce((sum, g) => sum + (g.plays ?? 0), 0),
     [rankedGames]
@@ -499,7 +509,7 @@ export function Leaderboard({
                   onClick={() => onOpenProject(game)}
                   className={`group relative cursor-pointer rounded-xl md:rounded-2xl bg-[#0B1120] border border-white/[0.1] hover:border-white/25 transition-all duration-300 md:hover:-translate-y-1 overflow-hidden flex flex-col ${podiumOrderClass(rank)}`}
                 >
-                  {/* Mobile-only compact row card: small rank number, thumbnail, game name, and plays */}
+                  {/* Mobile-only compact row card: rank number, thumbnail, name, proportional play bar, and plays */}
                   <div className="md:hidden flex items-center gap-2.5 px-2.5 py-2">
                     <span
                       className={`w-6 h-6 rounded-md inline-flex items-center justify-center font-mono text-[11px] font-extrabold tabular-nums shrink-0 ${
@@ -525,9 +535,23 @@ export function Leaderboard({
                       )}
                     </div>
 
-                    <h2 className="flex-1 min-w-0 font-display text-[13px] font-bold text-white truncate">
-                      {game.title}
-                    </h2>
+                    <div className="flex-1 min-w-0">
+                      <h2 className="font-display text-[13px] font-bold text-white truncate leading-tight">
+                        {game.title}
+                      </h2>
+                      <div className="mt-1 w-full h-1 rounded-full bg-white/[0.09] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-300 ${
+                            isChamp
+                              ? 'bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#FEF08A]'
+                              : rank === 2
+                                ? 'bg-gradient-to-r from-[#94A3B8] via-[#CBD5E1] to-white'
+                                : 'bg-gradient-to-r from-[#1D6BFF] via-[#38BDF8] to-[#7DD3FC]'
+                          }`}
+                          style={{ width: `${getPlayBarPercent(game.plays ?? 0, maxPlays)}%` }}
+                        />
+                      </div>
+                    </div>
 
                     <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-white/95 tabular-nums shrink-0">
                       <Play className="w-2.5 h-2.5 fill-[#38BDF8] text-[#38BDF8] shrink-0" />
@@ -657,8 +681,7 @@ export function Leaderboard({
             {listGames.map((game, offset) => {
               const rank = isSearching ? offset + 1 : offset + 4;
               const plays = game.plays ?? 0;
-              const widthPct =
-                maxPlays > 0 ? Math.max(4, Math.round((plays / maxPlays) * 100)) : 4;
+              const widthPct = getPlayBarPercent(plays, maxPlays);
               const isCopied = copiedId === game.id;
               const isTopThree = rank <= 3;
               const is3D = isThreeDGame(game);
@@ -708,13 +731,20 @@ export function Leaderboard({
                         {game.genre ?? game.category}
                       </span>
                     </div>
+                    {/* Mobile proportional plays bar directly under title */}
+                    <div className="sm:hidden mt-1 w-full h-1 rounded-full bg-white/[0.09] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#1D6BFF] via-[#38BDF8] to-[#7DD3FC] transition-[width] duration-300"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
                     <div className="hidden sm:flex items-center gap-3 mt-1">
                       <span className="text-[12px] text-[#94A3B8] truncate">
                         by {game.author}
                       </span>
-                      <div className="hidden md:block flex-1 max-w-[240px] h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                      <div className="flex-1 max-w-[240px] h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#1D6BFF] via-[#38BDF8] to-[#7DD3FC]"
+                          className="h-full rounded-full bg-gradient-to-r from-[#1D6BFF] via-[#38BDF8] to-[#7DD3FC] transition-[width] duration-300"
                           style={{ width: `${widthPct}%` }}
                         />
                       </div>

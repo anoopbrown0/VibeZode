@@ -60,6 +60,7 @@ import {
   fetchDraftDesign,
   fetchPublishedDesign,
   publishDesign,
+  readCachedPublishedDesign,
   saveDraftDesign,
   type BannerElementKey,
   type DeviceBreakpoint,
@@ -152,12 +153,12 @@ export default function App() {
   });
   const isSiteOwner = isOwnerUser(user);
 
-  // Design customization state (published loaded for everyone; draft strictly owner-only)
-  const [publishedDesign, setPublishedDesign] = useState<SiteDesignConfig>(() =>
-    structuredClone(DEFAULT_DESIGN_CONFIG)
+  // Design customization state (published loaded immediately from cache so padding never jumps)
+  const [publishedDesign, setPublishedDesign] = useState<SiteDesignConfig>(
+    () => readCachedPublishedDesign() ?? structuredClone(DEFAULT_DESIGN_CONFIG)
   );
-  const [draftDesign, setDraftDesign] = useState<SiteDesignConfig>(() =>
-    structuredClone(DEFAULT_DESIGN_CONFIG)
+  const [draftDesign, setDraftDesign] = useState<SiteDesignConfig>(
+    () => readCachedPublishedDesign() ?? structuredClone(DEFAULT_DESIGN_CONFIG)
   );
   const [customizeMode, setCustomizeMode] = useState(false);
   const [customizeDevice, setCustomizeDevice] = useState<DeviceBreakpoint>(() => {
@@ -2033,6 +2034,7 @@ export default function App() {
           rawProjects={adminRawProjects}
           overrides={catalogOverrides}
           featured={featuredPlacements}
+          designConfig={publishedDesign}
           initialProjectId={adminEditId}
           initialTab={adminTab}
           onClose={() => setAdminOpen(false)}
@@ -2042,6 +2044,16 @@ export default function App() {
           onDeleteSubmission={handleDeleteProject}
           onRequestDelete={(project) => setPendingDelete(project)}
           onCreateEntry={handleCreateSubmission}
+          onSaveLayoutSettings={async (nextConfig) => {
+            if (!user || !isSiteOwner) {
+              throw new Error('Only the verified site owner can update layout settings.');
+            }
+            const saved = await publishDesign(user, nextConfig);
+            setPublishedDesign(saved);
+            setDraftDesign(saved);
+            setDesignDirty(false);
+            showToast('Padding settings published live.');
+          }}
           onOpenCustomizer={() => {
             setAdminOpen(false);
             setDesignStatus('');
