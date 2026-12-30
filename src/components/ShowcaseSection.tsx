@@ -15,6 +15,7 @@ import type { RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
 import { FEATURED_AI_TOOLS, ToolEmblem, resolveAiToolsFromModel } from './AiToolsHeader';
 import { getAiToolBadgeStyle } from './AiToolEmblem';
+import { useSmartObjectPosition } from '../lib/imageFocus';
 import { DeveloperLaptopScene } from './DeveloperLaptopScene';
 import { MagneticSparkStat } from './MagneticSparkStat';
 import { formatCompactCount, ProjectCard } from './ProjectCard';
@@ -157,6 +158,7 @@ export function ShowcaseSection({
   }, [spotlightItems.length, isAppsPaused]);
 
   const activeSpotlight = spotlightItems[activeAppIndex] ?? spotlightItems[0] ?? null;
+  const activeSpotlightPosition = useSmartObjectPosition(activeSpotlight?.imageUrl);
   const activeSpotlightTools = useMemo(
     () => resolveAiToolsFromModel(activeSpotlight?.model),
     [activeSpotlight?.model]
@@ -282,51 +284,65 @@ export function ShowcaseSection({
               </span>
             </h1>
 
-            {/* Trending AI Tools directly at top with official brand logos & clickable filters */}
-            <div
-              role="group"
-              aria-label="Filter showcase by AI tool"
-              className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
-            >
-              {FEATURED_AI_TOOLS.map((tool) => {
-                const active = toolFilter === tool.id;
-                const brandBadgeClass = getAiToolBadgeStyle(tool.id, active);
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setToolFilter((prev) => (prev === tool.id ? null : tool.id));
-                      setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-2.5 py-1.5 sm:py-1.5 rounded-full text-[12px] sm:text-[13px] font-semibold border transition-all whitespace-nowrap shrink-0 backdrop-blur-md ${
-                      active
-                        ? brandBadgeClass
-                        : 'bg-white/[0.1] text-[#E2E8F0] border-white/[0.2] hover:bg-white/[0.18] hover:border-white/35'
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex items-center justify-center w-[22px] h-[22px] sm:w-[18px] sm:h-[18px] rounded-full shrink-0 ${
-                        active ? 'bg-white/20' : 'bg-white/[0.12]'
+            {/* Trending AI Tools directly at top with official brand logos — all 4 fit completely on mobile */}
+            <div className="space-y-1.5 pt-0.5">
+              <div
+                role="group"
+                aria-label="Filter showcase by AI tool"
+                className="grid grid-cols-4 gap-1 min-[390px]:gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5 w-full"
+              >
+                {FEATURED_AI_TOOLS.map((tool) => {
+                  const active = toolFilter === tool.id;
+                  const brandBadgeClass = getAiToolBadgeStyle(tool.id, active);
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setToolFilter((prev) => (prev === tool.id ? null : tool.id));
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`inline-flex items-center justify-center gap-[3px] min-[390px]:gap-1 sm:gap-1.5 px-1 min-[390px]:px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] min-[390px]:text-[11px] sm:text-[13px] font-semibold border transition-all whitespace-nowrap min-w-0 sm:shrink-0 backdrop-blur-md ${
+                        active
+                          ? brandBadgeClass
+                          : 'bg-white/[0.1] text-[#E2E8F0] border-white/[0.2] hover:bg-white/[0.18] hover:border-white/35'
                       }`}
                     >
-                      <ToolEmblem
-                        id={tool.id}
-                        colorMode={
-                          active && tool.id === 'cursor'
-                            ? 'white'
-                            : aiIconMode === 'black'
+                      <span
+                        className={`inline-flex items-center justify-center w-[15px] h-[15px] min-[390px]:w-4 min-[390px]:h-4 sm:w-[18px] sm:h-[18px] rounded-full shrink-0 ${
+                          active ? 'bg-white/20' : 'bg-white/[0.12]'
+                        }`}
+                      >
+                        <ToolEmblem
+                          id={tool.id}
+                          colorMode={
+                            active && tool.id === 'cursor'
                               ? 'white'
-                              : aiIconMode
-                        }
-                        className="w-[15px] h-[15px] sm:w-[14px] sm:h-[14px] shrink-0"
-                      />
-                    </span>
-                    <span>{tool.name}</span>
+                              : aiIconMode === 'black'
+                                ? 'white'
+                                : aiIconMode
+                          }
+                          className="w-[11px] h-[11px] sm:w-[14px] sm:h-[14px] shrink-0"
+                        />
+                      </span>
+                      <span className="truncate">{tool.name}</span>
+                    </button>
+                  );
+                })}
+                {toolFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolFilter(null);
+                      setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                    }}
+                    className="hidden sm:inline-flex text-[12px] font-semibold text-[#7DD3FC] px-2 hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Clear
                   </button>
-                );
-              })}
+                )}
+              </div>
               {toolFilter && (
                 <button
                   type="button"
@@ -334,9 +350,9 @@ export function ShowcaseSection({
                     setToolFilter(null);
                     setVisibleCount(INITIAL_SHOWCASE_COUNT);
                   }}
-                  className="text-[12px] font-semibold text-[#7DD3FC] px-2 hover:underline whitespace-nowrap shrink-0"
+                  className="sm:hidden text-[11.5px] font-semibold text-[#7DD3FC] hover:underline whitespace-nowrap"
                 >
-                  Clear
+                  Clear filter
                 </button>
               )}
             </div>
@@ -433,7 +449,8 @@ export function ShowcaseSection({
                           referrerPolicy="no-referrer"
                           loading="eager"
                           decoding="async"
-                          className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                          style={{ objectPosition: activeSpotlightPosition }}
+                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                         />
                       )}
                       <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#090D16]/78 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white">

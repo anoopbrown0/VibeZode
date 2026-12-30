@@ -860,6 +860,10 @@ async function enrichCrawlWithGemini(
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
   app.use(express.json({ limit: '32kb' }));
 
   app.post('/api/admin/extract-url', requireVerifiedOwner, async (req: AuthedRequest, res: Response) => {

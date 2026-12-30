@@ -38,7 +38,7 @@ export function SubmitPromptModal({
   onClose,
   onSubmit,
 }: SubmitPromptModalProps) {
-  const { user, signInWithGoogle, authError } = useAuth();
+  const { user, signingIn, signInWithGoogle, authError } = useAuth();
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ProjectCategory>('App');
@@ -206,11 +206,12 @@ export function SubmitPromptModal({
             <div className="flex items-center justify-center gap-3 pt-1">
               <button
                 type="button"
+                disabled={signingIn}
                 onClick={() => void signInWithGoogle()}
-                className="inline-flex items-center gap-2 px-6 py-2.5 text-[14px] font-bold rounded-xl bg-[#09090B] hover:bg-[#27272A] dark:bg-[#F4F4F5] dark:hover:bg-white text-white dark:text-[#09090B] transition-all"
+                className="inline-flex items-center gap-2 px-6 py-2.5 text-[14px] font-bold rounded-xl bg-[#09090B] hover:bg-[#27272A] dark:bg-[#F4F4F5] dark:hover:bg-white disabled:opacity-60 disabled:cursor-wait text-white dark:text-[#09090B] transition-all"
               >
-                <LogIn className="w-4 h-4" />
-                Continue with Google
+                <LogIn className={`w-4 h-4 ${signingIn ? 'animate-pulse' : ''}`} />
+                {signingIn ? 'Signing in...' : 'Continue with Google'}
               </button>
             </div>
           </div>

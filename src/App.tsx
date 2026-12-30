@@ -102,7 +102,7 @@ const STORAGE_LIKED_KEY = 'wall_of_prompt_liked_ids';
 const STORAGE_THEME_KEY = 'wall_of_prompt_theme';
 
 export default function App() {
-  const { user, authReady, authError, signInWithGoogle, signOutUser, clearAuthError } = useAuth();
+  const { user, authReady, signingIn, authError, signInWithGoogle, signOutUser, clearAuthError } = useAuth();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -1189,20 +1189,22 @@ export default function App() {
                   {/* Mobile ONLY: icon-only Sign in button */}
                   <button
                     type="button"
+                    disabled={signingIn}
                     onClick={() => void signInWithGoogle()}
-                    aria-label="Sign in"
-                    title="Sign in"
-                    className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/12 hover:bg-white/22 text-white ring-1 ring-white/25 transition-colors shrink-0"
+                    aria-label={signingIn ? 'Signing in' : 'Sign in'}
+                    title={signingIn ? 'Signing in...' : 'Sign in'}
+                    className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/12 hover:bg-white/22 disabled:opacity-60 disabled:cursor-wait text-white ring-1 ring-white/25 transition-colors shrink-0"
                   >
-                    <LogIn className="w-3.5 h-3.5" />
+                    <LogIn className={`w-3.5 h-3.5 ${signingIn ? 'animate-pulse' : ''}`} />
                   </button>
                   {/* Tablet & Desktop ONLY: text-only Sign in button (Google Auth underneath) */}
                   <button
                     type="button"
+                    disabled={signingIn}
                     onClick={() => void signInWithGoogle()}
-                    className="hidden md:inline-flex items-center justify-center px-4 h-9 rounded-full bg-white/12 hover:bg-white/22 text-white text-[13px] font-semibold ring-1 ring-white/25 transition-colors whitespace-nowrap shrink-0"
+                    className="hidden md:inline-flex items-center justify-center px-4 h-9 rounded-full bg-white/12 hover:bg-white/22 disabled:opacity-60 disabled:cursor-wait text-white text-[13px] font-semibold ring-1 ring-white/25 transition-colors whitespace-nowrap shrink-0"
                   >
-                    Sign in
+                    {signingIn ? 'Signing in...' : 'Sign in'}
                   </button>
                 </>
               )
@@ -1219,18 +1221,18 @@ export default function App() {
       {authError && (
         <div
           style={containerStyleOverride}
-          className={`${SECTION_CONTAINER_CLASS} pt-4`}
+          className={`${SECTION_CONTAINER_CLASS} sticky top-14 sm:top-16 z-40 pt-2 pb-1`}
         >
           <div
             role="alert"
-            className="flex items-center justify-between gap-4 px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-[13px] text-rose-700 dark:text-rose-200"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50/95 dark:bg-rose-950/95 backdrop-blur-md border border-rose-200 dark:border-rose-800/60 shadow-lg text-[13px] text-rose-700 dark:text-rose-200"
           >
             <span>{authError}</span>
             <button
               type="button"
               onClick={clearAuthError}
               aria-label="Dismiss auth error"
-              className="p-1 hover:opacity-75"
+              className="p-1 shrink-0 hover:opacity-75"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1317,49 +1319,51 @@ export default function App() {
 
             {/* Mobile-only AI tools strip displayed on the white section directly above Prompt of the Month */}
             {!searchQuery.trim() && (
-              <div
-                role="group"
-                aria-label="Filter by AI tool"
-                className={`md:hidden ${SECTION_CONTAINER_CLASS} pt-3.5 pb-1 flex items-center justify-start gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar`}
-              >
-                {FEATURED_AI_TOOLS.map((tool) => {
-                  const active = selectedToolId === tool.id;
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        const next = active ? null : tool.id;
-                        setSelectedToolId(next);
-                        if (next) {
-                          document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth' });
-                        }
-                      }}
-                      className={`inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[11.5px] sm:text-[13px] font-semibold transition-all whitespace-nowrap shrink-0 border ${
-                        active
-                          ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent shadow-sm'
-                          : 'bg-white dark:bg-[#0F172A] text-[#1E293B] dark:text-[#E2E8F0] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
-                      }`}
-                    >
-                      <ToolEmblem
-                        id={tool.id}
-                        colorMode={activeDesign.aiIconMode}
-                        className="w-3 h-3 sm:w-[15px] sm:h-[15px] shrink-0"
-                      />
-                      <span>{tool.name}</span>
-                    </button>
-                  );
-                })}
+              <div className={`md:hidden ${SECTION_CONTAINER_CLASS} pt-3.5 pb-1 space-y-1.5`}>
+                <div
+                  role="group"
+                  aria-label="Filter by AI tool"
+                  className="grid grid-cols-4 gap-1 min-[390px]:gap-1.5 w-full"
+                >
+                  {FEATURED_AI_TOOLS.map((tool) => {
+                    const active = selectedToolId === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          const next = active ? null : tool.id;
+                          setSelectedToolId(next);
+                          if (next) {
+                            document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth' });
+                          }
+                        }}
+                        className={`inline-flex items-center justify-center gap-1 px-1 min-[390px]:px-1.5 py-1.5 rounded-full text-[10.5px] min-[390px]:text-[11px] font-semibold transition-all whitespace-nowrap min-w-0 border ${
+                          active
+                            ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent shadow-sm'
+                            : 'bg-white dark:bg-[#0F172A] text-[#1E293B] dark:text-[#E2E8F0] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
+                        }`}
+                      >
+                        <ToolEmblem
+                          id={tool.id}
+                          colorMode={activeDesign.aiIconMode}
+                          className="w-3 h-3 shrink-0"
+                        />
+                        <span className="truncate">{tool.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
                 {selectedToolId && (
                   <button
                     type="button"
                     onClick={() => setSelectedToolId(null)}
-                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-full text-[11.5px] font-semibold text-[#0284C7] dark:text-[#7DD3FC] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#0284C7] dark:text-[#7DD3FC] whitespace-nowrap"
                   >
                     <X className="w-3.5 h-3.5" />
-                    <span>Clear</span>
+                    <span>Clear filter</span>
                   </button>
                 )}
               </div>
@@ -1837,6 +1841,118 @@ export default function App() {
               >
                 Submit prompt
               </button>
+            </div>
+          </div>
+
+          {/* Social media handles row */}
+          <div className="mt-6 pt-5 border-t border-[#E2E8F0]/80 dark:border-white/[0.07] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[12px] text-[#64748B] dark:text-[#94A3B8]">
+            <span className="font-semibold text-[#334155] dark:text-[#CBD5E1]">
+              Follow Vibezode
+            </span>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+              {[
+                {
+                  name: 'YouTube',
+                  handle: '@vibezode',
+                  href: 'https://www.youtube.com/@vibezode',
+                  hoverClass: 'hover:text-[#FF0000] dark:hover:text-[#FF4D4D] hover:border-[#FF0000]/35',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'Instagram',
+                  handle: '@vibezode',
+                  href: 'https://www.instagram.com/vibezode',
+                  hoverClass: 'hover:text-[#E1306C] dark:hover:text-[#F472B6] hover:border-[#E1306C]/35',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069ZM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0Zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324ZM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'Facebook',
+                  handle: '@vibezode',
+                  href: 'https://www.facebook.com/vibezode',
+                  hoverClass: 'hover:text-[#1877F2] dark:hover:text-[#60A5FA] hover:border-[#1877F2]/35',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'X',
+                  handle: '@vibezode',
+                  href: 'https://x.com/vibezode',
+                  hoverClass: 'hover:text-[#0A0F1D] dark:hover:text-white hover:border-[#0A0F1D]/30 dark:hover:border-white/30',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'LinkedIn',
+                  handle: 'Vibezode',
+                  href: 'https://www.linkedin.com/company/vibezode',
+                  hoverClass: 'hover:text-[#0A66C2] dark:hover:text-[#60A5FA] hover:border-[#0A66C2]/35',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286ZM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065Zm1.782 13.019H3.555V9h3.564v11.452ZM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'TikTok',
+                  handle: '@vibezode',
+                  href: 'https://www.tiktok.com/@vibezode',
+                  hoverClass: 'hover:text-[#0A0F1D] dark:hover:text-[#25F4EE] hover:border-[#0A0F1D]/30 dark:hover:border-[#25F4EE]/40',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'Discord',
+                  handle: 'Vibezode',
+                  href: 'https://discord.gg/vibezode',
+                  hoverClass: 'hover:text-[#5865F2] dark:hover:text-[#818CF8] hover:border-[#5865F2]/35',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028ZM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418Zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z" />
+                    </svg>
+                  ),
+                },
+                {
+                  name: 'GitHub',
+                  handle: 'vibezode',
+                  href: 'https://github.com/vibezode',
+                  hoverClass: 'hover:text-[#0A0F1D] dark:hover:text-white hover:border-[#0A0F1D]/30 dark:hover:border-white/30',
+                  icon: (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+                      <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+                    </svg>
+                  ),
+                },
+              ].map((social) => (
+                <a
+                  key={social.name}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${social.name} (${social.handle})`}
+                  title={`${social.name} · ${social.handle}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-white/[0.04] border border-[#E2E8F0] dark:border-white/[0.1] text-[12px] font-medium text-[#475569] dark:text-[#CBD5E1] transition-colors whitespace-nowrap ${social.hoverClass}`}
+                >
+                  {social.icon}
+                  <span>{social.name}</span>
+                </a>
+              ))}
             </div>
           </div>
         </div>
