@@ -38,6 +38,7 @@ import {
   type SiteDesignConfig,
 } from '../lib/designConfig';
 import { processCoverImageFile } from '../lib/imageUpload';
+import { loadPromptText } from '../lib/promptStore';
 import {
   resolveCoverFromMedia,
   sanitizeMediaList,
@@ -45,8 +46,6 @@ import {
 } from '../lib/media';
 import {
   isValidWebsiteUrl,
-  MAX_PROMPT_CHARS,
-  MIN_SUBMISSION_PROMPT_WORDS,
   normalizeWebsiteUrl,
 } from '../lib/submissions';
 import { AdminImportTab } from './AdminImportTab';
@@ -222,7 +221,14 @@ export function AdminPanelModal({
     setEditGenre(ov?.genre ?? editingTarget.genre ?? '');
     setEditAuthor(ov?.authorName ?? editingTarget.author);
     setEditSummary(ov?.summary ?? editingTarget.summary);
-    setEditPrompt(ov?.prompt ?? editingTarget.prompt);
+    const initialPrompt = ov?.prompt ?? editingTarget.prompt;
+    setEditPrompt(initialPrompt);
+    let active = true;
+    if (!initialPrompt.trim()) {
+      void loadPromptText(editingTarget.id, initialPrompt).then((text) => {
+        if (active && text) setEditPrompt(text);
+      });
+    }
     setEditWebsiteUrl(ov?.websiteUrl ?? editingTarget.websiteUrl ?? '');
     const coverData =
       ov?.coverImageData ??
@@ -248,6 +254,9 @@ export function AdminPanelModal({
       setEditMedia([]);
     }
     setEditHidden(Boolean(ov?.hidden));
+    return () => {
+      active = false;
+    };
   }, [editingTarget, overrides]);
 
   const filteredForFeatured = useMemo(() => {
@@ -352,7 +361,7 @@ export function AdminPanelModal({
     try {
       const cleanedMedia = sanitizeMediaList(editMedia);
       const coverFromMedia = resolveCoverFromMedia(cleanedMedia);
-      const promptTrimmed = editPrompt.trim().slice(0, MAX_PROMPT_CHARS);
+      const promptTrimmed = editPrompt.trim();
       const patch: CatalogOverridePatch = {
         title: editTitle.trim(),
         category: editCategory,
@@ -429,10 +438,8 @@ export function AdminPanelModal({
         throw new Error('Summary must be between 10 and 240 characters.');
       }
       const promptWords = countPromptWords(prompt);
-      if (promptWords < MIN_SUBMISSION_PROMPT_WORDS || prompt.length > MAX_PROMPT_CHARS) {
-        throw new Error(
-          `Prompt must be at least ${MIN_SUBMISSION_PROMPT_WORDS} words (currently ${promptWords}) and under ${MAX_PROMPT_CHARS} characters.`
-        );
+      if (promptWords < 1) {
+        throw new Error('Please enter a prompt.');
       }
       const cleanedMedia = sanitizeMediaList(newMedia);
       const coverUrl = resolveCoverFromMedia(cleanedMedia);
@@ -466,7 +473,7 @@ export function AdminPanelModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/82"
       role="dialog"
       aria-modal="true"
       aria-labelledby="owner-admin-title"
@@ -962,16 +969,15 @@ export function AdminPanelModal({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] font-semibold text-[#CBD5E1]">Prompt</span>
                       <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
-                        {countPromptWords(editPrompt)} words · {editPrompt.length}/{MAX_PROMPT_CHARS}
+                        {countPromptWords(editPrompt).toLocaleString()} words · {editPrompt.length.toLocaleString()} chars · No limit
                       </span>
                     </div>
                     <textarea
-                      rows={4}
-                      minLength={10}
-                      maxLength={MAX_PROMPT_CHARS}
+                      rows={8}
+                      minLength={1}
                       value={editPrompt}
                       onChange={(e) => setEditPrompt(e.target.value)}
-                      className="w-full p-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] font-mono text-white focus:outline-none focus:border-[#38BDF8]"
+                      className="w-full p-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] font-mono text-white focus:outline-none focus:border-[#38BDF8] resize-y"
                     />
                   </label>
 
@@ -1076,25 +1082,18 @@ export function AdminPanelModal({
               <label className="block space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12px] font-semibold text-[#CBD5E1]">Original prompt</span>
-                  <span
-                    className={`text-[11px] font-mono tabular-nums ${
-                      countPromptWords(newPrompt) >= MIN_SUBMISSION_PROMPT_WORDS
-                        ? 'text-emerald-300'
-                        : 'text-[#FBBF24]'
-                    }`}
-                  >
-                    {countPromptWords(newPrompt)} / {MIN_SUBMISSION_PROMPT_WORDS} words min
+                  <span className="text-[11px] font-mono tabular-nums text-emerald-300">
+                    {countPromptWords(newPrompt).toLocaleString()} words · {newPrompt.length.toLocaleString()} chars · No limit
                   </span>
                 </div>
                 <textarea
-                  rows={5}
+                  rows={8}
                   required
-                  minLength={10}
-                  maxLength={MAX_PROMPT_CHARS}
+                  minLength={1}
                   value={newPrompt}
                   onChange={(e) => setNewPrompt(e.target.value)}
-                  placeholder="Enter a detailed single prompt (at least 50 words) describing gameplay/features, visual aesthetic, layout, controls, and tech stack..."
-                  className="w-full p-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] font-mono text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
+                  placeholder="Enter the full prompt describing gameplay/features, visual aesthetic, layout, controls, audio, and tech stack..."
+                  className="w-full p-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] font-mono text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8] resize-y"
                 />
               </label>
 

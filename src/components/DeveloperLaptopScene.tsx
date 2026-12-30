@@ -37,9 +37,9 @@ export function DeveloperLaptopScene({ className = '' }: { className?: string })
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none select-none overflow-hidden opacity-10 ${className}`}
+      className={`pointer-events-none select-none overflow-hidden opacity-[0.05] ${className}`}
     >
-      <div className="animate-code-bg-scroll w-full px-5 sm:px-8 font-mono text-[11.5px] sm:text-[12.5px] lg:text-[13px] leading-[1.85] text-[#E0F2FE] grid grid-cols-1 md:grid-cols-2 gap-x-10">
+      <div className="w-full px-5 sm:px-8 font-mono text-[11.5px] sm:text-[12.5px] lg:text-[13px] leading-[1.85] text-[#E0F2FE] grid grid-cols-1 md:grid-cols-2 gap-x-10">
         {/* Column 1 */}
         <div className="space-y-0.5">
           {repeated.map((line, idx) => (

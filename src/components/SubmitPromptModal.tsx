@@ -5,8 +5,6 @@ import type { PromptSource } from '../data/promptAudit';
 import { resolveCoverFromMedia, type ProjectMediaItem } from '../lib/media';
 import {
   isValidWebsiteUrl,
-  MAX_PROMPT_CHARS,
-  MIN_SUBMISSION_PROMPT_WORDS,
   normalizeWebsiteUrl,
 } from '../lib/submissions';
 import { useAuth } from '../context/AuthContext';
@@ -107,12 +105,8 @@ export function SubmitPromptModal({
       setError('Add a concise one-sentence summary (10–240 characters).');
       return;
     }
-    if (wordCount < MIN_SUBMISSION_PROMPT_WORDS) {
-      setError(`Please provide a detailed prompt of at least ${MIN_SUBMISSION_PROMPT_WORDS} words (currently ${wordCount}).`);
-      return;
-    }
-    if (cleanPrompt.length > MAX_PROMPT_CHARS) {
-      setError(`Prompt must be ${MAX_PROMPT_CHARS.toLocaleString()} characters or fewer.`);
+    if (wordCount < 1) {
+      setError('Please enter a prompt describing your build.');
       return;
     }
 
@@ -148,7 +142,7 @@ export function SubmitPromptModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 dark:bg-black/85 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/82 dark:bg-black/88"
       role="dialog"
       aria-modal="true"
       aria-labelledby="submit-modal-title"
@@ -318,26 +312,19 @@ export function SubmitPromptModal({
                 <span className="font-medium text-[#1E293B] dark:text-[#CBD5E1]">
                   Verbatim single prompt
                 </span>
-                <span
-                  className={`tabular-nums font-semibold ${
-                    wordCount >= MIN_SUBMISSION_PROMPT_WORDS
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-[#64748B] dark:text-[#94A3B8]'
-                  }`}
-                >
-                  {wordCount} / {MIN_SUBMISSION_PROMPT_WORDS} words min
+                <span className="tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                  {wordCount.toLocaleString()} words · No limit
                 </span>
               </div>
               <textarea
-                rows={5}
-                maxLength={MAX_PROMPT_CHARS}
+                rows={7}
                 value={prompt}
                 onChange={(e) => {
                   setPrompt(e.target.value);
                   setError('');
                 }}
-                placeholder="Write or paste a detailed prompt (minimum 50 words) covering features, visual style, controls/interactions, and expected behavior..."
-                className="w-full px-3.5 py-2.5 font-mono text-[13px] leading-relaxed rounded-xl bg-[#F4F4F5] dark:bg-[#08080A] border border-[#E4E4E7] dark:border-white/[0.12] text-[#09090B] dark:text-white placeholder:text-[#71717A] focus:outline-none focus:border-[#09090B] dark:focus:border-white/40 resize-none"
+                placeholder="Write or paste the full prompt covering gameplay/features, visual style, controls/interactions, audio, and tech stack..."
+                className="w-full px-3.5 py-2.5 font-mono text-[13px] leading-relaxed rounded-xl bg-[#F4F4F5] dark:bg-[#08080A] border border-[#E4E4E7] dark:border-white/[0.12] text-[#09090B] dark:text-white placeholder:text-[#71717A] focus:outline-none focus:border-[#09090B] dark:focus:border-white/40 resize-y"
               />
             </label>
 

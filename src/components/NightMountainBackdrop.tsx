@@ -3,33 +3,19 @@ import { useEffect, useRef } from 'react';
 interface GraphNode {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   r: number;
   hub: boolean;
   phase: number;
 }
 
-interface DataPulse {
-  from: number;
-  to: number;
-  t: number;
-  speed: number;
-}
-
 /**
- * Graphify-inspired deep obsidian-blue knowledge graph hero backdrop.
- * Features animated interconnected nodes, dashed geometric constellation rings,
- * traveling data-pulse sparks, subtle cursor proximity links, crisp blueprint
- * grid lines, and chamfered tech corners with glowing corner brackets.
+ * Deep obsidian-blue knowledge graph hero backdrop used in Game and App sections.
+ * Keeps the constellation geometry fixed in place with subtle low opacity,
+ * lightweight cursor proximity links (zero idle CPU), crisp blueprint grid lines,
+ * and a softly faded binary wave separator.
  */
 export function NightMountainBackdrop() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -37,233 +23,214 @@ export function NightMountainBackdrop() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let rafId = 0;
+    const baseCanvas = document.createElement('canvas');
+    const baseCtx = baseCanvas.getContext('2d');
+    if (!baseCtx) return;
+
     let width = 0;
     let height = 0;
+    let dpr = 1;
     let nodes: GraphNode[] = [];
-    let pulses: DataPulse[] = [];
-    let time = 0;
+    let rafId = 0;
+    const pointer = { x: 0, y: 0, active: false };
 
-    const initGraph = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const count = width < 640 ? 28 : width < 1024 ? 44 : 62;
-      nodes = Array.from({ length: count }, (_, idx) => {
-        const isHub = idx % 9 === 0;
-        // Slightly bias extra nodes toward the center-right gap between headline & card
-        const band =
-          idx % 3 === 0
-            ? 0.42 + Math.random() * 0.48
-            : Math.random();
-        return {
-          x: band * width,
-          y: 0.08 * height + Math.random() * (height * 0.84),
-          vx: (Math.random() - 0.5) * (isHub ? 0.14 : 0.24),
-          vy: (Math.random() - 0.5) * (isHub ? 0.12 : 0.22),
-          r: isHub ? 3.2 : 1.4 + Math.random() * 1.4,
-          hub: isHub,
-          phase: Math.random() * Math.PI * 2,
-        };
-      });
-
-      pulses = [];
+    // Deterministic seeded PRNG so the constellation always looks balanced
+    const seeded = (i: number) => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
     };
 
     const drawFrame = () => {
+      rafId = 0;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(baseCanvas, 0, 0, width, height);
 
-      // Move nodes smoothly
-      if (!reduceMotion) {
-        time += 0.008;
-        for (const n of nodes) {
-          n.x += n.vx;
-          n.y += n.vy;
-          if (n.x < 12 || n.x > width - 12) n.vx *= -1;
-          if (n.y < 12 || n.y > height - 12) n.vy *= -1;
-        }
-      }
+      if (!pointer.active) return;
 
-      const maxDist = width < 640 ? 115 : 155;
-      const pointer = pointerRef.current;
-
-      // Dashed geometric rings slowly rotating around hub nodes
+      const linkDist = width < 640 ? 120 : 155;
+      ctx.lineWidth = 0.95;
       for (const n of nodes) {
-        if (!n.hub) continue;
-        const ringR = 16 + Math.sin(time * 1.8 + n.phase) * 2.5;
-        ctx.save();
-        ctx.translate(n.x, n.y);
-        ctx.rotate(time * 0.45 + n.phase);
-        ctx.beginPath();
-        ctx.setLineDash([4, 5]);
-        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(105, 200, 255, 0.28)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        // Outer subtle solid tick ring
-        ctx.setLineDash([12, 16]);
-        ctx.rotate(-time * 0.7);
-        ctx.beginPath();
-        ctx.arc(0, 0, ringR + 9, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(56, 130, 255, 0.16)';
-        ctx.lineWidth = 0.85;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Draw network edges (mix of crisp solid and dashed lines like Graphify)
-      const activeEdges: Array<[number, number, number]> = [];
-      for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-          const a = nodes[i];
-          const b = nodes[j];
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < maxDist) {
-            const alpha = (1 - dist / maxDist) * (a.hub || b.hub ? 0.34 : 0.2);
-            const isDashed = (i + j) % 4 === 0;
-            ctx.beginPath();
-            ctx.setLineDash(isDashed ? [3, 5] : []);
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = `rgba(96, 180, 255, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = a.hub || b.hub ? 1.05 : 0.75;
-            ctx.stroke();
-
-            if (dist > 45 && dist < maxDist * 0.92 && (a.hub || b.hub)) {
-              activeEdges.push([i, j, dist]);
-            }
-          }
-        }
-      }
-      ctx.setLineDash([]);
-
-      // Periodically spawn luminous data-pulse packets gliding along edges
-      if (!reduceMotion && activeEdges.length > 0 && pulses.length < 10 && Math.random() < 0.08) {
-        const edge = activeEdges[Math.floor(Math.random() * activeEdges.length)];
-        pulses.push({
-          from: edge[0],
-          to: edge[1],
-          t: 0,
-          speed: 0.012 + Math.random() * 0.014,
-        });
-      }
-
-      // Advance & draw traveling sparks
-      for (let p = pulses.length - 1; p >= 0; p--) {
-        const pulse = pulses[p];
-        pulse.t += pulse.speed;
-        if (pulse.t >= 1 || !nodes[pulse.from] || !nodes[pulse.to]) {
-          pulses.splice(p, 1);
-          continue;
-        }
-        const a = nodes[pulse.from];
-        const b = nodes[pulse.to];
-        const px = a.x + (b.x - a.x) * pulse.t;
-        const py = a.y + (b.y - a.y) * pulse.t;
-
-        const glow = ctx.createRadialGradient(px, py, 0, px, py, 8);
-        glow.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
-        glow.addColorStop(0.35, 'rgba(56, 189, 248, 0.65)');
-        glow.addColorStop(1, 'rgba(29, 107, 255, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(px, py, 8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Cursor proximity links for crisp live interactivity
-      if (pointer.active) {
-        for (const n of nodes) {
-          const dist = Math.hypot(pointer.x - n.x, pointer.y - n.y);
-          if (dist < 140) {
-            const alpha = (1 - dist / 140) * 0.42;
-            ctx.beginPath();
-            ctx.moveTo(pointer.x, pointer.y);
-            ctx.lineTo(n.x, n.y);
-            ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 0.95;
-            ctx.stroke();
-          }
+        const dist = Math.hypot(pointer.x - n.x, pointer.y - n.y);
+        if (dist < linkDist) {
+          const alpha = (1 - dist / linkDist) * 0.42;
+          ctx.beginPath();
+          ctx.moveTo(pointer.x, pointer.y);
+          ctx.lineTo(n.x, n.y);
+          ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
+          ctx.stroke();
         }
       }
 
-      // Draw crisp glowing nodes
-      for (const n of nodes) {
-        const twinkle = n.hub
-          ? 0.85 + Math.sin(time * 2.4 + n.phase) * 0.15
-          : 0.55 + Math.sin(time * 1.6 + n.phase) * 0.25;
+      const cursorGlow = ctx.createRadialGradient(
+        pointer.x,
+        pointer.y,
+        0,
+        pointer.x,
+        pointer.y,
+        46
+      );
+      cursorGlow.addColorStop(0, 'rgba(125, 211, 252, 0.18)');
+      cursorGlow.addColorStop(1, 'rgba(29, 107, 255, 0)');
+      ctx.fillStyle = cursorGlow;
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, 46, 0, Math.PI * 2);
+      ctx.fill();
+    };
 
-        const haloR = n.hub ? 11 : 5;
-        const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, haloR);
-        grad.addColorStop(0, `rgba(125, 211, 252, ${(twinkle * 0.62).toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(29, 107, 255, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, haloR, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = n.hub
-          ? `rgba(224, 242, 254, ${twinkle.toFixed(3)})`
-          : `rgba(147, 197, 253, ${(twinkle * 0.85).toFixed(3)})`;
-        ctx.fill();
-      }
-
-      if (!reduceMotion) {
+    const scheduleFrame = () => {
+      if (!rafId) {
         rafId = window.requestAnimationFrame(drawFrame);
       }
     };
 
+    const buildStaticGraph = () => {
+      const rect = canvas.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      const pw = Math.round(width * dpr);
+      const ph = Math.round(height * dpr);
+      canvas.width = pw;
+      canvas.height = ph;
+      baseCanvas.width = pw;
+      baseCanvas.height = ph;
+      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      baseCtx.clearRect(0, 0, width, height);
+
+      const count = width < 640 ? 24 : width < 1024 ? 36 : 48;
+      nodes = Array.from({ length: count }, (_, idx) => {
+        const isHub = idx % 8 === 0;
+        const r1 = seeded(idx * 3 + 1);
+        const r2 = seeded(idx * 3 + 2);
+        const r3 = seeded(idx * 3 + 3);
+        const band = idx % 3 === 0 ? 0.42 + r1 * 0.48 : 0.05 + r1 * 0.9;
+        return {
+          x: band * width,
+          y: 0.1 * height + r2 * (height * 0.72),
+          r: isHub ? 3 : 1.3 + r3 * 1.3,
+          hub: isHub,
+          phase: r3 * Math.PI * 2,
+        };
+      });
+
+      const maxDist = width < 640 ? 115 : 155;
+
+      // Dashed geometric rings around hub nodes
+      for (const n of nodes) {
+        if (!n.hub) continue;
+        baseCtx.save();
+        baseCtx.translate(n.x, n.y);
+        baseCtx.rotate(n.phase);
+        baseCtx.beginPath();
+        baseCtx.setLineDash([4, 5]);
+        baseCtx.arc(0, 0, 16, 0, Math.PI * 2);
+        baseCtx.strokeStyle = 'rgba(105, 200, 255, 0.28)';
+        baseCtx.lineWidth = 1;
+        baseCtx.stroke();
+
+        baseCtx.setLineDash([12, 16]);
+        baseCtx.beginPath();
+        baseCtx.arc(0, 0, 25, 0, Math.PI * 2);
+        baseCtx.strokeStyle = 'rgba(56, 130, 255, 0.16)';
+        baseCtx.lineWidth = 0.85;
+        baseCtx.stroke();
+        baseCtx.restore();
+      }
+
+      // Network edges
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i];
+          const b = nodes[j];
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist < maxDist) {
+            const alpha = (1 - dist / maxDist) * (a.hub || b.hub ? 0.34 : 0.2);
+            baseCtx.beginPath();
+            baseCtx.setLineDash((i + j) % 4 === 0 ? [3, 5] : []);
+            baseCtx.moveTo(a.x, a.y);
+            baseCtx.lineTo(b.x, b.y);
+            baseCtx.strokeStyle = `rgba(96, 180, 255, ${alpha.toFixed(3)})`;
+            baseCtx.lineWidth = a.hub || b.hub ? 1.05 : 0.75;
+            baseCtx.stroke();
+          }
+        }
+      }
+      baseCtx.setLineDash([]);
+
+      // Glowing nodes
+      for (const n of nodes) {
+        const haloR = n.hub ? 11 : 5;
+        const grad = baseCtx.createRadialGradient(n.x, n.y, 0, n.x, n.y, haloR);
+        grad.addColorStop(0, n.hub ? 'rgba(125, 211, 252, 0.58)' : 'rgba(125, 211, 252, 0.42)');
+        grad.addColorStop(1, 'rgba(29, 107, 255, 0)');
+        baseCtx.fillStyle = grad;
+        baseCtx.beginPath();
+        baseCtx.arc(n.x, n.y, haloR, 0, Math.PI * 2);
+        baseCtx.fill();
+
+        baseCtx.beginPath();
+        baseCtx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        baseCtx.fillStyle = n.hub ? 'rgba(224, 242, 254, 0.92)' : 'rgba(147, 197, 253, 0.72)';
+        baseCtx.fill();
+      }
+
+      drawFrame();
+    };
+
     const handleMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       const rect = canvas.getBoundingClientRect();
       const inside =
         e.clientX >= rect.left &&
         e.clientX <= rect.right &&
         e.clientY >= rect.top &&
         e.clientY <= rect.bottom;
-      pointerRef.current = {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-        active: inside,
-      };
+      if (inside) {
+        pointer.x = e.clientX - rect.left;
+        pointer.y = e.clientY - rect.top;
+        pointer.active = true;
+        scheduleFrame();
+      } else if (pointer.active) {
+        pointer.active = false;
+        scheduleFrame();
+      }
     };
 
     const handleLeave = () => {
-      pointerRef.current.active = false;
+      if (!pointer.active) return;
+      pointer.active = false;
+      scheduleFrame();
     };
 
-    initGraph();
-    drawFrame();
+    let resizeTimer = 0;
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(buildStaticGraph, 150);
+    };
 
-    window.addEventListener('resize', initGraph);
+    buildStaticGraph();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    ro?.observe(canvas);
+    window.addEventListener('resize', onResize, { passive: true });
     window.addEventListener('pointermove', handleMove, { passive: true });
-    window.addEventListener('pointerleave', handleLeave);
-
+    document.addEventListener('pointerleave', handleLeave);
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', initGraph);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(resizeTimer);
+      ro?.disconnect();
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerleave', handleLeave);
+      document.removeEventListener('pointerleave', handleLeave);
     };
   }, []);
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-      {/* Dark electric-blue hero sky, blueprint grid, ambient glows, mobile circles & live nodes */}
       <div className="absolute inset-0 overflow-hidden bg-gradient-to-b from-[#010514] via-[#03102F] to-[#051B4D]">
         {/* Subtle architectural blueprint grid */}
         <div
-          className="absolute inset-0 opacity-[0.22]"
+          className="absolute inset-0 opacity-[0.10]"
           style={{
             backgroundImage:
               'linear-gradient(to right, rgba(56, 189, 248, 0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px)',
@@ -275,16 +242,20 @@ export function NightMountainBackdrop() {
           }}
         />
 
-        {/* Smooth electric-blue ambient glow */}
-        <div className="absolute -top-24 left-[36%] w-[520px] h-[300px] rounded-full bg-[#1D6BFF]/22 blur-[100px]" />
-        <div className="absolute bottom-6 right-[10%] w-[460px] h-[220px] rounded-full bg-[#0EA5E9]/22 blur-[96px]" />
-        <div className="absolute top-[10%] left-[-6%] w-[360px] h-[240px] rounded-full bg-[#0B45D6]/18 blur-[90px]" />
+        {/* Fast zero-filter radial ambient glows */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              'radial-gradient(ellipse 45% 58% at 54% 12%, rgba(29,107,255,0.14), transparent 70%), radial-gradient(ellipse 40% 50% at 86% 85%, rgba(14,165,233,0.11), transparent 70%), radial-gradient(ellipse 35% 48% at 5% 28%, rgba(11,69,214,0.10), transparent 70%)',
+          }}
+        />
 
-        {/* Mobile-only concentric dashed geometric circles (preserved as requested) */}
+        {/* Mobile-only concentric dashed geometric circles */}
         <svg
           viewBox="0 0 1440 340"
           preserveAspectRatio="xMidYMax slice"
-          className="md:hidden absolute inset-0 w-full h-full opacity-55"
+          className="md:hidden absolute inset-0 w-full h-full opacity-25"
         >
           <g fill="none" stroke="#60B4FF">
             <circle cx="820" cy="185" r="165" strokeOpacity="0.18" strokeWidth="1" strokeDasharray="6 8" />
@@ -292,22 +263,22 @@ export function NightMountainBackdrop() {
           </g>
         </svg>
 
-        {/* Live animated Graphify-style node & edge canvas */}
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+        {/* Reduced-opacity fixed constellation canvas with cursor proximity lines */}
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-50" />
 
         {/* Gentle readability vignette behind headline & tool icons */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_48%_78%_at_26%_44%,rgba(1,5,20,0.58),transparent_80%)]" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#010514]/38 via-transparent to-transparent" />
       </div>
 
-      {/* Crisp rolling wave separation + fading electric-blue binary 0/1 matrix */}
+      {/* Crisp static rolling wave separation + fading electric-blue binary 0/1 matrix */}
       <BinaryWaveSeparator />
     </div>
   );
 }
 
 /**
- * Renders an organic rolling wave carving cleanly along the bottom of the dark-blue hero,
+ * Renders a static organic rolling wave carving cleanly along the bottom of the dark-blue hero,
  * with crisp electric-blue binary 0/1 columns fading smoothly down into the page background.
  */
 function BinaryWaveSeparator() {
@@ -319,13 +290,9 @@ function BinaryWaveSeparator() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width = 0;
     let height = 0;
-    let rafId = 0;
-    let lastDraw = 0;
 
-    // Deterministic smooth rolling wave matching the reference silhouette
     const getWaveY = (x: number, w: number, baseY: number, amp: number): number => {
       const t = x / Math.max(1, w);
       const wave =
@@ -336,9 +303,9 @@ function BinaryWaveSeparator() {
       return baseY + wave * amp;
     };
 
-    const draw = (time: number) => {
+    const draw = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const nextW = Math.max(1, Math.round(rect.width));
       const nextH = Math.max(1, Math.round(rect.height));
 
@@ -357,13 +324,9 @@ function BinaryWaveSeparator() {
 
       const baseY = width < 640 ? 22 : 24;
       const amp = width < 640 ? 11 : 17;
-      const stepX = width < 640 ? 2 : 3;
-      // Cover slightly past the bottom edge of the dark-blue container (44px mobile, 46px sm/tablet/desktop)
-      // so no dark horizontal line or subpixel seam ever appears beneath the wave carve-out.
+      const stepX = width < 640 ? 3 : 4;
       const darkEdgeY = (width < 640 ? 44 : 46) + 1.5;
 
-      // 1. Solid pageBg fill strictly inside the bottom edge of the dark-blue backdrop
-      //    so the blue hero is carved into the smooth rolling wave without masking text below.
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(0, darkEdgeY);
@@ -376,7 +339,6 @@ function BinaryWaveSeparator() {
       ctx.fill();
       ctx.restore();
 
-      // 2. Clip everything strictly below the wave curve (transparent background below darkEdgeY)
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(0, height + 2);
@@ -387,9 +349,8 @@ function BinaryWaveSeparator() {
       ctx.closePath();
       ctx.clip();
 
-      // Soft luminous glow band right underneath the wave crest (subtle blue bleed onto white)
-      const colW = width < 640 ? 7.5 : 8;
-      const rowH = width < 640 ? 8.5 : 9;
+      const colW = width < 640 ? 8 : 9;
+      const rowH = width < 640 ? 9 : 10;
       const fadeLen = width < 640 ? 64 : 74;
       const cols = Math.ceil(width / colW);
       const maxRows = Math.ceil(height / rowH);
@@ -398,14 +359,9 @@ function BinaryWaveSeparator() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
 
-      // Subtle animated tick every ~750ms for gentle living matrix feel
-      const tick = reduceMotion ? 0 : Math.floor(time / 750);
-
       for (let c = 0; c < cols; c++) {
         const x = c * colW + colW * 0.5;
         const wy = getWaveY(x, width, baseY, amp);
-
-        // Start right at the wave crest row
         const startRow = Math.max(0, Math.floor((wy - 1) / rowH));
 
         for (let r = startRow; r < maxRows; r++) {
@@ -414,26 +370,21 @@ function BinaryWaveSeparator() {
           if (dist < -2) continue;
 
           const norm = Math.min(1, Math.max(0, dist / fadeLen));
-          // Steep luminous top fading gracefully to invisible white
           const alpha = Math.pow(1 - norm, 1.85);
-          if (alpha < 0.03) break;
+          if (alpha < 0.04) break;
 
-          // Stable pseudo-random bit with tiny occasional shimmer
           const seed = Math.sin(c * 127.1 + r * 311.7) * 43758.5453;
           const frac = seed - Math.floor(seed);
-          const twinkle =
-            !reduceMotion && ((c * 17 + r * 31 + tick) % 67 === 0) ? 1 : 0;
-          const bit = (frac > 0.48 ? 1 : 0) ^ twinkle;
+          const bit = frac > 0.48 ? 1 : 0;
 
-          // Reduced brightness/opacity by 50% for a softer, cleaner transition
           if (isDark) {
             const g = Math.round(145 + (1 - norm) * 65);
-            ctx.fillStyle = `rgba(56, ${g}, 248, ${(alpha * 0.45).toFixed(3)})`;
+            ctx.fillStyle = `rgba(56, ${g}, 248, ${(alpha * 0.22).toFixed(3)})`;
           } else {
             const rCol = Math.round(29 + norm * 35);
             const gCol = Math.round(98 + norm * 48);
             const bCol = Math.round(255 - norm * 10);
-            ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${(alpha * 0.46).toFixed(3)})`;
+            ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${(alpha * 0.22).toFixed(3)})`;
           }
 
           ctx.fillText(bit === 1 ? '1' : '0', x, y);
@@ -443,32 +394,23 @@ function BinaryWaveSeparator() {
       ctx.restore();
     };
 
-    const loop = (time: number) => {
-      if (time - lastDraw > 250) {
-        lastDraw = time;
-        draw(time);
-      }
-      if (!reduceMotion) {
-        rafId = window.requestAnimationFrame(loop);
-      }
+    let resizeTimer = 0;
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(draw, 150);
     };
 
-    draw(0);
-    if (!reduceMotion) {
-      rafId = window.requestAnimationFrame(loop);
-    }
+    draw();
+    window.addEventListener('resize', onResize, { passive: true });
 
-    const onResize = () => draw(performance.now());
-    window.addEventListener('resize', onResize);
-
-    const observer = new MutationObserver(() => draw(performance.now()));
+    const observer = new MutationObserver(draw);
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class'],
     });
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(resizeTimer);
       window.removeEventListener('resize', onResize);
       observer.disconnect();
     };

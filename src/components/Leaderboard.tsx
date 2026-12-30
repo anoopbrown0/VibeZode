@@ -18,6 +18,7 @@ import {
 import type { ShowcaseProject } from '../data/projects';
 import { applyRankedSlots, type RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
+import { formatPromptWithReference, loadPromptText } from '../lib/promptStore';
 import { LeaderboardMountainBackdrop } from './LeaderboardMountainBackdrop';
 import { MagneticSparkStat } from './MagneticSparkStat';
 import { formatCompactCount } from './ProjectCard';
@@ -191,7 +192,13 @@ export function Leaderboard({
   const handleCopyPrompt = async (e: React.MouseEvent, project: ShowcaseProject) => {
     e.stopPropagation();
     try {
-      await navigator.clipboard.writeText(project.prompt);
+      const fullPrompt = await loadPromptText(project.id, project.prompt);
+      const formatted = formatPromptWithReference(fullPrompt || project.summary, {
+        title: project.title,
+        category: project.category,
+        websiteUrl: project.websiteUrl,
+      });
+      await navigator.clipboard.writeText(formatted);
       setCopiedId(project.id);
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === project.id ? null : prev));
@@ -230,9 +237,9 @@ export function Leaderboard({
           style={containerStyle}
           className="relative z-10"
         >
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 md:gap-5 lg:gap-6">
             {/* Left: Heading + Search Bar */}
-            <div className="max-w-[540px] w-full">
+            <div className="w-full min-w-0 sm:flex-1 sm:max-w-[330px] md:max-w-[370px] lg:max-w-[540px]">
               <h1 className="flex items-center gap-3 font-display text-[2rem] sm:text-[2.65rem] font-extrabold tracking-[-0.035em] text-white leading-[1.08]">
                 <span className="inline-flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-[#F5C542]/[0.12] border border-[#F5C542]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
                   <BarChart3 className="w-5 h-5 sm:w-6 sm:h-6 text-[#F5C542]" />
@@ -310,7 +317,7 @@ export function Leaderboard({
                 <div
                   role="tablist"
                   aria-label="Switch between Games and Apps"
-                  className="relative inline-grid grid-cols-2 items-center p-0.5 rounded-full bg-white/[0.09] border border-white/[0.16] backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] shrink-0"
+                  className="relative inline-grid grid-cols-2 items-center p-0.5 rounded-full bg-[#0E1E3B]/92 border border-white/[0.16] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] shrink-0"
                 >
                   <span
                     aria-hidden="true"
@@ -344,8 +351,8 @@ export function Leaderboard({
               </div>
             </div>
 
-            {/* Right: 3 floating stat tiles (tablet & desktop only; hidden on mobile) */}
-            <div className="hidden sm:grid grid-cols-3 gap-2 sm:gap-3 lg:gap-3.5 sm:min-w-[420px] lg:min-w-[495px]">
+            {/* Right: 3 stat tiles (tablet & desktop right side; hidden on mobile) */}
+            <div className="hidden sm:grid grid-cols-3 gap-2 lg:gap-3.5 shrink-0 sm:w-[290px] md:w-[348px] lg:w-auto lg:min-w-[495px]">
               <MagneticSparkStat
                 label="Total Plays"
                 value={formatCompactCount(totalPlays)}
@@ -355,6 +362,7 @@ export function Leaderboard({
                 floatClass="animate-stat-float"
                 containerRef={bannerRef}
                 attractStrength={24}
+                compact
               />
               <MagneticSparkStat
                 label="Total Games"
@@ -364,6 +372,7 @@ export function Leaderboard({
                 floatClass="animate-stat-float-delayed"
                 containerRef={bannerRef}
                 attractStrength={24}
+                compact
               />
               <MagneticSparkStat
                 label="Total Apps"
@@ -373,6 +382,7 @@ export function Leaderboard({
                 floatClass="animate-stat-float-slow"
                 containerRef={bannerRef}
                 attractStrength={24}
+                compact
               />
             </div>
           </div>
@@ -382,7 +392,7 @@ export function Leaderboard({
             <div
               role="tablist"
               aria-label="Switch between Games and Apps"
-              className="relative inline-grid grid-cols-2 items-center p-1 rounded-full bg-white/[0.08] border border-white/[0.16] backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] min-w-[244px]"
+              className="relative inline-grid grid-cols-2 items-center p-1 rounded-full bg-[#0E1E3B]/92 border border-white/[0.16] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] min-w-[244px]"
             >
               <span
                 aria-hidden="true"
@@ -530,6 +540,7 @@ export function Leaderboard({
                           alt={game.imageAlt ?? game.title}
                           referrerPolicy="no-referrer"
                           loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       )}
@@ -572,7 +583,8 @@ export function Leaderboard({
                           alt={game.imageAlt ?? game.title}
                           referrerPolicy="no-referrer"
                           loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
+                          decoding="async"
+                          className="w-full h-full object-cover"
                         />
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#060911]/95 via-[#060911]/35 to-transparent" />
@@ -585,11 +597,11 @@ export function Leaderboard({
                             <span>1</span>
                           </span>
                         ) : rank === 2 ? (
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[12px] font-extrabold tabular-nums">
+                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#0B1221]/82 border border-white/25 text-white text-[12px] font-extrabold tabular-nums">
                             {rank}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-black/65 backdrop-blur-md border border-white/18 text-white/90 text-[12px] font-extrabold tabular-nums">
+                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-black/78 border border-white/18 text-white/90 text-[12px] font-extrabold tabular-nums">
                             {rank}
                           </span>
                         )}
@@ -597,12 +609,12 @@ export function Leaderboard({
 
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
                         {is3D && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-white text-[10.5px] font-bold tracking-wide">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#0B1221]/82 border border-white/20 text-white text-[10.5px] font-bold tracking-wide">
                             <Box className="w-3 h-3 shrink-0" strokeWidth={2.2} />
                             <span>3D</span>
                           </span>
                         )}
-                        <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-[11px] font-semibold text-white/90 border border-white/15">
+                        <span className="px-2.5 py-1 rounded-full bg-black/78 text-[11px] font-semibold text-white/90 border border-white/15">
                           {game.genre ?? game.category}
                         </span>
                       </div>
@@ -620,7 +632,7 @@ export function Leaderboard({
                             by {game.author}
                           </p>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/18 text-white text-[12px] font-bold tabular-nums shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/72 border border-white/18 text-white text-[12px] font-bold tabular-nums shrink-0">
                           <Play className="w-3 h-3 fill-white text-white" />
                           {(game.plays ?? 0).toLocaleString()}
                         </span>
@@ -711,7 +723,8 @@ export function Leaderboard({
                         alt={game.title}
                         referrerPolicy="no-referrer"
                         loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        decoding="async"
+                        className="w-full h-full object-cover"
                       />
                     )}
                   </div>

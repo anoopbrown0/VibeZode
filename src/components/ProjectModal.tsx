@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Heart,
   ImagePlus,
+  Info,
   Pencil,
   Play,
   Share2,
@@ -17,6 +18,8 @@ import {
 import type { ShowcaseProject } from '../data/projects';
 import { processCoverImageFile } from '../lib/imageUpload';
 import type { ProjectMediaItem } from '../lib/media';
+import { formatPromptWithReference, getCachedPromptText, loadPromptText } from '../lib/promptStore';
+import { ToolEmblem, resolveAiToolsFromModel, type ResolvedAiTool } from './AiToolEmblem';
 import { MediaGallery } from './MediaGallery';
 import { InteractiveDemo } from './demos/InteractiveDemos';
 
@@ -96,6 +99,8 @@ export function ProjectModal({
   const [linkCopied, setLinkCopied] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [loadedPrompt, setLoadedPrompt] = useState<string>('');
+  const [promptLoading, setPromptLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -104,7 +109,35 @@ export function ProjectModal({
     setCopied(false);
     setLinkCopied(false);
     setImageError('');
-  }, [project?.id, project?.demoKey]);
+    if (!project) {
+      setLoadedPrompt('');
+      setPromptLoading(false);
+      return;
+    }
+    if (project.prompt.trim()) {
+      setLoadedPrompt(project.prompt);
+      setPromptLoading(false);
+      return;
+    }
+    const cached = getCachedPromptText(project.id);
+    if (cached !== undefined) {
+      setLoadedPrompt(cached);
+      setPromptLoading(false);
+      return;
+    }
+    let active = true;
+    setPromptLoading(true);
+    setLoadedPrompt('');
+    void loadPromptText(project.id, project.prompt).then((text) => {
+      if (active) {
+        setLoadedPrompt(text);
+        setPromptLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [project?.id, project?.demoKey, project?.prompt]);
 
   useEffect(() => {
     if (!project) return;
@@ -131,11 +164,43 @@ export function ProjectModal({
   const hasOriginalShortPrompt = Boolean(
     project.originalPrompt && project.originalPrompt !== project.prompt
   );
-  const activePromptText =
+  const rawActivePromptText =
     hasOriginalShortPrompt && promptTab === 'original'
       ? project.originalPrompt!
-      : project.prompt;
-  const activePromptWordCount = activePromptText.trim().split(/\s+/).filter(Boolean).length;
+      : (project.prompt.trim() ? project.prompt : loadedPrompt);
+  const activePromptText = rawActivePromptText.trim()
+    ? formatPromptWithReference(rawActivePromptText, {
+        title: project.title,
+        category: project.category,
+        websiteUrl: externalUrl,
+      })
+    : '';
+  const activePromptWordCount =
+    activePromptText.trim()
+      ? activePromptText.trim().split(/\s+/).filter(Boolean).length
+      : project.promptWords;
+  const recommendedTools: ResolvedAiTool[] = (() => {
+    const matched = resolveAiToolsFromModel(project.model);
+    if (matched.length > 0) return matched;
+    if (isGame) {
+      return project.highGraphics
+        ? [
+            { id: 'claude', name: 'Claude' },
+            { id: 'gemini', name: 'Gemini' },
+            { id: 'cursor', name: 'Cursor' },
+          ]
+        : [
+            { id: 'claude', name: 'Claude' },
+            { id: 'gemini', name: 'Gemini' },
+            { id: 'chatgpt', name: 'OpenAI' },
+          ];
+    }
+    return [
+      { id: 'cursor', name: 'Cursor' },
+      { id: 'claude', name: 'Claude' },
+      { id: 'gemini', name: 'Gemini' },
+    ];
+  })();
   const galleryItems: ProjectMediaItem[] =
     project.media && project.media.length > 0
       ? project.media
@@ -152,12 +217,33 @@ export function ProjectModal({
         : [];
 
   const handleCopyPrompt = async () => {
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(activePromptText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(activePromptText);
+        ok = true;
+      }
     } catch {
-      setCopied(false);
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = activePromptText;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        ok = false;
+      }
+    }
+    setCopied(ok);
+    if (ok) {
+      window.setTimeout(() => setCopied(false), 1800);
     }
   };
 
@@ -238,10 +324,10 @@ export function ProjectModal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-10 backdrop-blur-md ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-10 ${
         isGame
-          ? 'bg-[radial-gradient(ellipse_at_top,rgba(14,42,92,0.74)_0%,rgba(2,6,18,0.88)_58%,rgba(1,3,10,0.95)_100%)]'
-          : 'bg-black/75 dark:bg-black/85'
+          ? 'bg-[#030712]/90'
+          : 'bg-black/82 dark:bg-black/88'
       }`}
       role="dialog"
       aria-modal="true"
@@ -265,10 +351,10 @@ export function ProjectModal({
 
         {/* Top bar (minimal on mobile: engagement count, category, Save, Close) */}
         <div
-          className={`sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-7 py-3.5 sm:py-4 backdrop-blur-md border-b ${
+          className={`sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-7 py-3.5 sm:py-4 border-b ${
             isGame
-              ? 'bg-[#081228]/86 border-white/[0.10]'
-              : 'bg-white/95 dark:bg-[#111115]/95 border-[#E4E4E7] dark:border-white/[0.08]'
+              ? 'bg-[#081228] border-white/[0.10]'
+              : 'bg-white dark:bg-[#111115] border-[#E4E4E7] dark:border-white/[0.08]'
           }`}
         >
           <div
@@ -677,8 +763,8 @@ export function ProjectModal({
                     }`}
                   >
                     {project.promptSource === 'creator' || promptTab === 'original'
-                      ? 'Creator submitted'
-                      : 'AI-enhanced · 50+ words'}
+                      ? 'Full build prompt'
+                      : 'AI-enhanced build prompt'}
                   </span>
                 </div>
                 <button
@@ -735,15 +821,104 @@ export function ProjectModal({
                 </div>
               )}
 
-              <p
-                className={`font-mono text-[13.5px] leading-relaxed border rounded-xl p-5 ${
+              <div
+                className={`space-y-2.5 text-[12.5px] sm:text-[13px] leading-relaxed rounded-xl border px-3.5 py-2.5 ${
+                  isGame
+                    ? 'bg-[#38BDF8]/[0.08] border-[#38BDF8]/25 text-[#BAE6FD]'
+                    : 'bg-sky-50/90 dark:bg-sky-500/10 border-sky-200 dark:border-sky-400/25 text-sky-900 dark:text-sky-200'
+                }`}
+              >
+                <p className="flex items-start gap-2.5">
+                  <Info
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      isGame ? 'text-[#7DD3FC]' : 'text-sky-600 dark:text-sky-300'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold">Tip:</strong> To generate a perfect{' '}
+                    {isGame ? 'game' : 'app'}, provide a reference (such as the live link below,
+                    screenshots, or key mechanics) to the AI so that it produces the exact desired
+                    result.
+                  </span>
+                </p>
+
+                {externalUrl && (
+                  <p
+                    className={`flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 border-t ${
+                      isGame ? 'border-[#38BDF8]/20' : 'border-sky-200/80 dark:border-sky-400/20'
+                    }`}
+                  >
+                    <span
+                      className={`font-semibold whitespace-nowrap ${
+                        isGame ? 'text-white/90' : 'text-sky-950 dark:text-sky-100'
+                      }`}
+                    >
+                      Reference {isGame ? 'game' : 'app'} link:
+                    </span>
+                    <a
+                      href={externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1 underline underline-offset-2 break-all font-medium ${
+                        isGame
+                          ? 'text-[#7DD3FC] hover:text-white'
+                          : 'text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-white'
+                      }`}
+                    >
+                      <span>{externalUrl}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  </p>
+                )}
+
+                <div
+                  className={`flex flex-wrap items-center gap-2 pt-2 border-t ${
+                    isGame ? 'border-[#38BDF8]/20' : 'border-sky-200/80 dark:border-sky-400/20'
+                  }`}
+                >
+                  <span
+                    className={`font-semibold whitespace-nowrap ${
+                      isGame ? 'text-white/90' : 'text-sky-950 dark:text-sky-100'
+                    }`}
+                  >
+                    Best output with:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {recommendedTools.map((tool, idx) => (
+                      <span
+                        key={tool.id}
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[12px] font-semibold border ${
+                          isGame
+                            ? idx === 0
+                              ? 'bg-white/[0.14] border-white/25 text-white'
+                              : 'bg-white/[0.06] border-white/15 text-[#E2E8F0]'
+                            : idx === 0
+                              ? 'bg-white dark:bg-white/[0.14] border-sky-300/80 dark:border-white/25 text-[#0F172A] dark:text-white'
+                              : 'bg-white/70 dark:bg-white/[0.06] border-sky-200 dark:border-white/15 text-[#334155] dark:text-[#E2E8F0]'
+                        }`}
+                      >
+                        <ToolEmblem id={tool.id} className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tool.name}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`font-mono text-[13px] sm:text-[13.5px] leading-relaxed border rounded-xl p-4 sm:p-5 whitespace-pre-wrap break-words select-text ${
                   isGame
                     ? 'text-[#E2E8F0] bg-[#040918]/75 border-white/[0.12]'
                     : 'text-[#09090B] dark:text-[#E2E4E7] bg-[#F4F4F5] dark:bg-[#08080A] border-[#E4E4E7] dark:border-white/[0.08]'
                 }`}
               >
-                {activePromptText}
-              </p>
+                {promptLoading ? (
+                  <span className="opacity-65">Loading full build prompt…</span>
+                ) : (
+                  activePromptText
+                )}
+              </div>
               <div
                 className={`flex items-center gap-2 text-[13px] tabular-nums ${
                   isGame ? 'text-[#94A3B8]' : 'text-[#64748B] dark:text-[#94A3B8]'

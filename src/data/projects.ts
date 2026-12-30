@@ -1,8 +1,17 @@
 import importedGamesRaw from './importedGames.json';
 import indianGamesRaw from './indianGames.json';
+import marvelGamesRaw from './marvelGames.json';
 import promptshippedGamesRaw from './promptshippedGames.json';
 import vibegamerMultiplayerRaw from './vibegamerMultiplayer.json';
 import vibemodeAppsRaw from './vibemodeApps.json';
+import marvelSpiderSwingImg from '../assets/images/marvel_spider_swing_1798631905924.jpg';
+import marvelRepulsorFlightImg from '../assets/images/marvel_repulsor_flight_1798631905325.jpg';
+import marvelThunderBridgeImg from '../assets/images/marvel_thunder_bridge_1798631922296.jpg';
+import marvelGammaSmashImg from '../assets/images/marvel_gamma_smash_1798631906441.jpg';
+import marvelShieldBounceImg from '../assets/images/marvel_shield_bounce_1798631904827.jpg';
+import marvelMultiverseSlingImg from '../assets/images/marvel_multiverse_sling_1798631938610.jpg';
+import marvelPantherDashImg from '../assets/images/marvel_panther_dash_1798631922521.jpg';
+import marvelClawRampageImg from '../assets/images/marvel_claw_rampage_1798631938564.jpg';
 import { auditProjectPrompt, type PromptSource } from './promptAudit';
 import type { ProjectMediaItem } from '../lib/media';
 
@@ -66,6 +75,7 @@ interface RawVibeModeApp {
   websiteUrl: string;
   description: string;
   prompt: string;
+  promptWords?: number;
   styles?: string[];
   industry?: string;
 }
@@ -88,6 +98,7 @@ interface RawVibeGamerGame {
   websiteUrl: string;
   description: string;
   prompt: string;
+  promptWords?: number;
   tags?: string[];
 }
 
@@ -104,6 +115,7 @@ interface RawImportedGame {
   websiteUrl: string;
   description: string;
   prompt: string;
+  promptWords?: number;
 }
 
 interface RawPromptShippedGame {
@@ -119,6 +131,7 @@ interface RawPromptShippedGame {
   websiteUrl: string;
   description: string;
   prompt: string;
+  promptWords?: number;
 }
 
 interface RawIndianGame {
@@ -134,7 +147,41 @@ interface RawIndianGame {
   websiteUrl: string;
   description: string;
   prompt: string;
+  promptWords?: number;
 }
+
+interface RawMarvelGame {
+  slug: string;
+  title: string;
+  author: string;
+  subGenre: string;
+  added: string;
+  featured: boolean;
+  multiplayer: boolean;
+  highGraphics: boolean;
+  imageKey: string;
+  websiteUrl?: string;
+  description: string;
+  prompt: string;
+  promptWords?: number;
+}
+
+const MARVEL_BANNER_MAP: Record<string, string> = {
+  'spider-swing': marvelSpiderSwingImg,
+  'repulsor-flight': marvelRepulsorFlightImg,
+  'thunder-bridge': marvelThunderBridgeImg,
+  'gamma-smash': marvelGammaSmashImg,
+  'shield-bounce': marvelShieldBounceImg,
+  'multiverse-sling': marvelMultiverseSlingImg,
+  'panther-dash': marvelPantherDashImg,
+  'claw-rampage': marvelClawRampageImg,
+};
+
+const EXISTING_MARVEL_GAME_IDS = new Set<string>([
+  'opg-swingverse',
+  'opg-cinderglass',
+  'ps-kestrel-nights-3d-web-swinging-game-built-with-claude',
+]);
 
 const EXISTING_INDIAN_GAME_IDS = new Set<string>([
   'opg-gali-gali',
@@ -192,6 +239,7 @@ function isPlayableQualityGame(game: {
   description: string;
   genre: string;
   prompt: string;
+  promptWords?: number;
   imageUrl: string;
   websiteUrl: string;
 }): boolean {
@@ -204,7 +252,7 @@ function isPlayableQualityGame(game: {
     return false;
   }
   if ((game.description || '').trim().length < 40) return false;
-  if ((game.prompt || '').trim().length < 25) return false;
+  if ((game.promptWords ?? 0) < 5 && (game.prompt || '').trim().length < 25) return false;
   return !isLowGraphicGame(game.title, game.description, game.genre);
 }
 
@@ -253,7 +301,7 @@ const VIBEMODE_APPS: ShowcaseProject[] = (vibemodeAppsRaw as RawVibeModeApp[])
       summary,
       description: item.description,
       prompt: item.prompt,
-      promptWords: countPromptWords(item.prompt),
+      promptWords: item.promptWords ?? countPromptWords(item.prompt),
       year,
       released: formatAddedDate(item.added),
       author: item.author,
@@ -305,7 +353,7 @@ const VIBEGAMER_MULTIPLAYER_GAMES: ShowcaseProject[] = (
       summary,
       description: game.description,
       prompt: game.prompt,
-      promptWords: countPromptWords(game.prompt),
+      promptWords: game.promptWords ?? countPromptWords(game.prompt),
       year,
       released: formatAddedDate(game.added),
       author: game.author,
@@ -345,7 +393,7 @@ const IMPORTED_GAMES: ShowcaseProject[] = (importedGamesRaw as RawImportedGame[]
       summary,
       description: game.description,
       prompt: game.prompt,
-      promptWords: countPromptWords(game.prompt),
+      promptWords: game.promptWords ?? countPromptWords(game.prompt),
       year,
       released: formatAddedDate(game.added),
       author: game.author,
@@ -388,7 +436,7 @@ const PROMPTSHIPPED_GAMES: ShowcaseProject[] = (promptshippedGamesRaw as RawProm
       summary,
       description: game.description,
       prompt: game.prompt,
-      promptWords: countPromptWords(game.prompt),
+      promptWords: game.promptWords ?? countPromptWords(game.prompt),
       year,
       released: formatAddedDate(game.added),
       author: game.author,
@@ -419,8 +467,8 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
     description:
       'Launch compact probes tangent to a central mass, bend trajectories across layered orbital rings, and collect calibration beacons before momentum carries you out of bounds.',
     prompt:
-      'Build a minimalist 2D orbital slingshot game where you click to launch a small probe around a dark planet, curve past concentric rings, capture floating beacons, and track your best run.',
-    promptWords: 32,
+      'Build "Orbital Drift" — a complete, fully playable 2D gravity-slingshot arcade game built with HTML5 Canvas 2D and vanilla JavaScript in a single self-contained index.html file.\n\nGAME CONCEPT & SETTING:\nLaunch sleek white-and-coral micro-probes tangent to a dark central basalt planet surrounded by luminous concentric orbital rings and glowing golden calibration beacons floating in deep slate space. Curve trajectories using real gravity before momentum slings you into deep space or into the planet surface.\n\nCORE GAMEPLAY LOOP & MECHANICS:\n- Real-time inverse-square gravity physics (F = G*M/r^2) driving smooth orbital arcs around the planet core.\n- Click/drag or hold-and-release slingshot launch with a dotted live trajectory prediction preview showing the next 60 physics steps.\n- Golden beacon rings grant combo multipliers when collected inside a single orbit; passing near the inner atmosphere grants a high-risk "Skim" bonus.\n- Escalating sectors introduce dual gravity wells, drifting asteroid hazards, and moving boost gates.\n\nCONTROLS (DESKTOP & MOBILE):\n- Click/touch and drag to aim launch vector and speed; release to fire probe.\n- R or tap Retry for instant relaunch; Esc / P to pause.\n\nVISUALS, CAMERA & AUDIO:\n- Deep cerulean-obsidian starfield gradient, crisp planet rim glow, silky fading plasma trails behind probes, pulsing golden beacon rings, impact spark bursts.\n- Web Audio API SFX: subtle slingshot charge hum, whoosh launch, harmonic beacon chimes ascending with combos, soft gravity skim tone, and crash thud.\n\nUI, GAME STATES & POLISH:\n- Full Start Screen with live orbiting demo probe, Play button, and concise aim hint.\n- Minimal HUD: Score, combo multiplier, sector, best score saved in localStorage, mute toggle.\n- Fixed-timestep physics (dt clamped <= 0.05s), DPR-scaled responsive canvas filling viewport, instant zero-reload Restart, zero external dependencies.',
+    promptWords: 278,
     year: 2026,
     released: 'December 2026',
     author: 'Maya Takahashi',
@@ -447,8 +495,8 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
     description:
       'Rotate precision geometric segments to complete an unbroken beam from emitter to receiver. Calm spatial feedback rewards economy of movement rather than twitch speed.',
     prompt:
-      'Design an isometric-inspired minimalist tile rotation puzzle where clicking segments aligns luminous optical channels from start to finish in as few moves as possible.',
-    promptWords: 24,
+      'Build "Tactile Grid" — a complete, fully playable isometric optical-conduit puzzle game built with HTML5 Canvas 2D or clean SVG/CSS Grid and vanilla JavaScript in a single self-contained index.html file.\n\nGAME CONCEPT & SETTING:\nRotate minimalist sunlit architectural blocks (coral arches, mint frosted cubes, brass prism junctions, and golden light emitters) arranged on a crisp floating board until a continuous luminous beam connects every emitter to every receiver.\n\nCORE GAMEPLAY LOOP & MECHANICS:\n- Grid puzzle progression from 4x4 introductory layouts up to 7x7 multi-emitter prism boards across 18 procedurally verified solvable levels.\n- Real-time graph traversal (BFS/DFS) runs immediately after every tile rotation, illuminating connected optical channels in glowing gold and unlit segments in cool frosted glass.\n- Move counter, par score targets (1–3 stars), Undo last move, Reset board, and Quick Scramble for endless practice puzzles.\n- Guaranteed solvability: generate levels by starting from a valid solved path network and applying random rotations.\n\nCONTROLS (DESKTOP & MOBILE):\n- Click / Tap any rotatable tile to turn it 90 degrees clockwise (Right-click for counter-clockwise).\n- Keyboard support: Arrow keys move tile focus, Space/Enter rotates, Z undoes, R resets.\n\nVISUALS, CAMERA & AUDIO:\n- Soft sky-blue architectural backdrop, tactile layered bevel shadows, smooth 180ms easing rotation animations, pulsing golden beam flow, celebratory shimmer wave on solve.\n- Web Audio API SFX: crisp ceramic click on rotate, gentle rising harmonic hum as more nodes energize, warm chord flourish on puzzle completion.\n\nUI, GAME STATES & POLISH:\n- Clean Start Screen with level selector grid, live star counts persisted in localStorage, and Play button.\n- Minimal HUD: Level #, Moves / Par, Undo, Reset, Mute.\n- Level Complete modal with star rating, Next Level, and zero external image or audio files.',
+    promptWords: 287,
     year: 2026,
     released: 'November 2026',
     author: 'Devon Patel',
@@ -477,8 +525,8 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
     description:
       'Staff magic in a painted meadow. Fight Hyperion, the Sun That Walks, duel another wizard online, or wander the sandbox with fifteen spells: a black hole, winding back time, a cut that slices a tower in two, a moon made out of the meadow, a sun you throw from the sky, Doom, and the Shrine.',
     prompt:
-      'Build a painted-meadow 3D spellcasting action sandbox where players wield a staff with fifteen dramatic spells—including black holes, time rewind, tower-slicing cuts, summoning a moon, and throwing a sun—with both a boss fight against Hyperion and online wizard duels.',
-    promptWords: 43,
+      'Build "Small Magic" — a complete, fully playable 3D painted-meadow spellcasting action sandbox built with Three.js (loaded via CDN) and vanilla JavaScript in a single self-contained index.html file.\n\nGAME CONCEPT & SETTING:\nWield an arcane staff across a bright sunlit painterly meadow surrounded by swaying grass tufts, ancient stone towers, gentle hills, and distant clouds. Offer Sandbox Mode (experiment freely with spells), Boss Duel (fight Hyperion, the towering Sun That Walks), and Skirmish Arena (face fast AI rival wizards).\n\nCORE GAMEPLAY LOOP & MECHANICS:\n- Responsive 3rd-person movement, jump, glide-dash, and aimable staff casting.\n- Switchable spellbook wheel (keys 1–9 and scroll) featuring dramatic physics-driven spells: Gravity Black Hole (pulls props and enemies inward), Time Rewind (reverses recent object positions & clears damage), Dimensional Slice (splits target towers/boulders along a glowing cut plane), Meadow Moon (lifts terrain chunks into an orbiting sphere), Throw Sun (lob a blinding solar fireball with shockwave knockback), Arcane Blink, Ward Shield, Shock Nova, and Meteor Rain.\n- Multi-phase Hyperion boss fight with telegraphed solar beam sweeps, orbiting flame rings, and stagger windows.\n\nCONTROLS (DESKTOP & MOBILE):\n- WASD / Arrow Keys: move.\n- Mouse aim + Left Click: cast selected spell.\n- Right Click / Shift: dash / arcane blink.\n- 1–9 / Mouse Wheel / Tab: switch spells or open radial spell wheel.\n- E: Time Rewind burst. Space: jump.\n- Mobile touch overlay: left virtual stick, right CAST, BLINK, and spell switcher tray.\n\nVISUALS, CAMERA & AUDIO:\n- Stylized painterly meadow terrain, emerald-and-gold lighting, warm sky dome, glowing spell sigils, dramatic particle trails, screen shake on sun/black-hole impacts, destructible stone tower blocks.\n- Web Audio API SFX: crisp chime casts, deep black-hole bass rumble, shimmering rewind sweep, booming solar detonation, gentle meadow wind.\n\nUI, GAME STATES & POLISH:\n- Start Screen with mode selector (Sandbox / Boss Fight / AI Duel) and Play button.\n- Clean bottom spell bar, HP/mana arcs, boss HP bar when fighting Hyperion, pause/mute toggles.\n- Victory / KO summary with best duel time stored in localStorage and instant Restart.\n- Fixed-timestep simulation (dt clamped <= 0.05s), pooled particles, DPR-scaled canvas, zero external asset files.',
+    promptWords: 334,
     year: 2026,
     released: 'December 2026',
     author: '@blendi',
@@ -538,7 +586,7 @@ const INDIAN_GAMES: ShowcaseProject[] = (indianGamesRaw as RawIndianGame[]).map(
     summary,
     description: game.description,
     prompt: game.prompt,
-    promptWords: countPromptWords(game.prompt),
+    promptWords: game.promptWords ?? countPromptWords(game.prompt),
     year,
     released: formatAddedDate(game.added),
     author: game.author,
@@ -562,7 +610,49 @@ const INDIAN_GAMES: ShowcaseProject[] = (indianGamesRaw as RawIndianGame[]).map(
   };
 });
 
+const MARVEL_GAMES: ShowcaseProject[] = (marvelGamesRaw as RawMarvelGame[]).map((game, idx) => {
+  const yearMatch = game.added.match(/^(\d{4})/);
+  const year = yearMatch ? Number(yearMatch[1]) : 2026;
+  const summary =
+    game.description.length > 140
+      ? `${game.description.slice(0, 137).trim()}...`
+      : game.description;
+  const imageUrl = MARVEL_BANNER_MAP[game.imageKey];
+
+  return {
+    id: `marvel-${game.slug}`,
+    index: String(idx + 1).padStart(2, '0'),
+    title: game.title,
+    category: 'Game',
+    genre: 'Marvel',
+    plays: 0,
+    isNew: true,
+    summary,
+    description: game.description,
+    prompt: game.prompt,
+    promptWords: game.promptWords ?? countPromptWords(game.prompt),
+    year,
+    released: formatAddedDate(game.added),
+    author: game.author,
+    highlights: [
+      `Marvel · ${game.subGenre}`,
+      'Complete copy-paste-ready build prompt (Three.js / Canvas)',
+      'Full controls, physics, audio, and restart loop included',
+    ],
+    ...(game.websiteUrl ? { websiteUrl: game.websiteUrl } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
+    imageAlt: `Cover art for ${game.title}, a Marvel-inspired ${game.subGenre.toLowerCase()} game`,
+    featured: game.featured,
+    span: 'normal',
+    source: 'curated',
+    multiplayer: game.multiplayer,
+    highGraphics: game.highGraphics,
+    tags: ['Marvel', game.subGenre, 'Superhero'],
+  };
+});
+
 const RAW_INITIAL_PROJECTS: ShowcaseProject[] = [
+  ...MARVEL_GAMES,
   ...INDIAN_GAMES,
   ...VIBEGAMER_MULTIPLAYER_GAMES,
   ...VIBEMODE_APPS,
@@ -577,7 +667,9 @@ const seenTitleKeys = new Set<string>();
 export const INITIAL_PROJECTS: ShowcaseProject[] = RAW_INITIAL_PROJECTS.filter((project) => {
   if (project.category === 'Game') {
     const isCuratedSpecial =
+      project.genre === 'Marvel' ||
       project.genre === 'Indian Games' ||
+      EXISTING_MARVEL_GAME_IDS.has(project.id) ||
       EXISTING_INDIAN_GAME_IDS.has(project.id) ||
       Boolean(project.demoKey) ||
       Boolean(project.highGraphics);
@@ -593,9 +685,21 @@ export const INITIAL_PROJECTS: ShowcaseProject[] = RAW_INITIAL_PROJECTS.filter((
   if (urlKey) seenUrls.add(urlKey);
   return true;
 }).map((project, idx) => {
-  const mergedTags = EXISTING_INDIAN_GAME_IDS.has(project.id)
-    ? Array.from(new Set([...(project.tags ?? []), 'Indian Games']))
-    : project.tags;
+  const mergedTags = Array.from(
+    new Set([
+      ...(project.tags ?? []),
+      ...(EXISTING_INDIAN_GAME_IDS.has(project.id) ? ['Indian Games'] : []),
+      ...(EXISTING_MARVEL_GAME_IDS.has(project.id) ? ['Marvel'] : []),
+    ])
+  );
+  if (!project.prompt && project.promptWords > 0) {
+    return {
+      ...project,
+      index: String(idx + 1).padStart(2, '0'),
+      ...(mergedTags.length > 0 ? { tags: mergedTags } : {}),
+      promptSource: 'creator' as PromptSource,
+    };
+  }
   const audited = auditProjectPrompt({
     id: project.id,
     title: project.title,
@@ -606,7 +710,7 @@ export const INITIAL_PROJECTS: ShowcaseProject[] = RAW_INITIAL_PROJECTS.filter((
     description: project.description,
     prompt: project.prompt,
     styles: project.styles,
-    tags: mergedTags,
+    tags: mergedTags.length > 0 ? mergedTags : undefined,
     multiplayer: project.multiplayer,
     highGraphics: project.highGraphics,
     websiteUrl: project.websiteUrl,
@@ -614,7 +718,7 @@ export const INITIAL_PROJECTS: ShowcaseProject[] = RAW_INITIAL_PROJECTS.filter((
   return {
     ...project,
     index: String(idx + 1).padStart(2, '0'),
-    ...(mergedTags ? { tags: mergedTags } : {}),
+    ...(mergedTags.length > 0 ? { tags: mergedTags } : {}),
     prompt: audited.prompt,
     promptWords: audited.promptWords,
     originalPrompt: audited.originalPrompt,

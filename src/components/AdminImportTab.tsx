@@ -507,11 +507,10 @@ export function AdminImportTab({
               </span>
             </div>
             <textarea
-              rows={4}
-              maxLength={3000}
+              rows={7}
               value={singleItem.prompt}
               onChange={(e) => setSingleItem({ ...singleItem, prompt: e.target.value })}
-              className="w-full p-2.5 rounded-lg bg-[#081020] border border-white/15 text-[12.5px] font-mono text-white focus:outline-none focus:border-[#38BDF8]"
+              className="w-full p-2.5 rounded-lg bg-[#081020] border border-white/15 text-[12.5px] font-mono text-white focus:outline-none focus:border-[#38BDF8] resize-y"
             />
           </label>
 

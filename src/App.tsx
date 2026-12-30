@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
@@ -69,6 +69,7 @@ import {
 import { useAuth } from './context/AuthContext';
 import { BrandLogo } from './components/BrandLogo';
 import { BottomDock } from './components/BottomDock';
+import { MarvelIcon } from './components/MarvelIcon';
 import {
   ProjectCardGrid,
   SECTION_CONTAINER_CLASS,
@@ -81,13 +82,20 @@ import { FeaturedRankedSection } from './components/FeaturedRankedSection';
 import { Leaderboard } from './components/Leaderboard';
 import { ShowcaseSection } from './components/ShowcaseSection';
 import { TiltShowcaseCard } from './components/TiltShowcaseCard';
-import { ProjectModal } from './components/ProjectModal';
-import { AdminPanelModal } from './components/AdminPanelModal';
-import { CustomizeEditorPanel } from './components/CustomizeEditorPanel';
-import {
-  SubmitPromptModal,
-  type SubmitProjectPayload,
-} from './components/SubmitPromptModal';
+import type { SubmitProjectPayload } from './components/SubmitPromptModal';
+
+const ProjectModal = lazy(() =>
+  import('./components/ProjectModal').then((m) => ({ default: m.ProjectModal }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+const CustomizeEditorPanel = lazy(() =>
+  import('./components/CustomizeEditorPanel').then((m) => ({ default: m.CustomizeEditorPanel }))
+);
+const SubmitPromptModal = lazy(() =>
+  import('./components/SubmitPromptModal').then((m) => ({ default: m.SubmitPromptModal }))
+);
 
 type FilterMode =
   | 'All'
@@ -456,6 +464,14 @@ export default function App() {
     [allProjects, savedIds.length]
   );
 
+  const getCanonicalGenre = (p: ShowcaseProject): string | undefined => {
+    if (p.category === 'Game') {
+      if (p.genre === 'Marvel' || p.tags?.includes('Marvel')) return 'Marvel';
+      if (p.genre === 'Indian Games' || p.tags?.includes('Indian Games')) return 'Indian Games';
+    }
+    return p.genre;
+  };
+
   const availableGenres = useMemo(() => {
     const counts = new Map<string, number>();
     const isAppsView = filter === 'App' || filter === 'Dashboard';
@@ -465,22 +481,39 @@ export default function App() {
           counts.set(p.genre, (counts.get(p.genre) ?? 0) + 1);
         }
       } else if (p.category === 'Game') {
-        if (p.genre) {
-          counts.set(p.genre, (counts.get(p.genre) ?? 0) + 1);
-        }
-        if (p.genre !== 'Indian Games' && p.tags?.includes('Indian Games')) {
-          counts.set('Indian Games', (counts.get('Indian Games') ?? 0) + 1);
+        const canonical = getCanonicalGenre(p);
+        if (canonical) {
+          counts.set(canonical, (counts.get(canonical) ?? 0) + 1);
         }
       }
     }
     return [...counts.entries()].sort((a, b) => {
       if (!isAppsView) {
+        if (a[0] === 'Marvel') return -1;
+        if (b[0] === 'Marvel') return 1;
         if (a[0] === 'Indian Games') return -1;
         if (b[0] === 'Indian Games') return 1;
       }
       return b[1] - a[1] || a[0].localeCompare(b[0]);
     });
   }, [allProjects, filter]);
+
+  const marvelGames = useMemo(
+    () => allProjects.filter((p) => p.category === 'Game' && getCanonicalGenre(p) === 'Marvel'),
+    [allProjects]
+  );
+
+  const marvelGameIds = useMemo(
+    () => new Set(marvelGames.map((p) => p.id)),
+    [marvelGames]
+  );
+
+  const showMarvelShelf =
+    marvelGames.length > 0 &&
+    !searchQuery.trim() &&
+    !selectedToolId &&
+    selectedGenre === 'All' &&
+    (filter === 'All' || filter === 'Game');
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -503,13 +536,12 @@ export default function App() {
         selectedGenre !== 'All' &&
         (filter === 'Game' || filter === 'App' || filter === 'Dashboard' || filter === 'All')
       ) {
-        if (selectedGenre === 'Indian Games') {
-          if (project.genre !== 'Indian Games' && !project.tags?.includes('Indian Games')) {
-            return false;
-          }
-        } else if (project.genre !== selectedGenre) {
+        if (getCanonicalGenre(project) !== selectedGenre) {
           return false;
         }
+      } else if (showMarvelShelf && project.category === 'Game' && marvelGameIds.has(project.id)) {
+        // Keep Marvel games exclusively in the Marvel section so they never duplicate in the general Games section
+        return false;
       }
       if (selectedToolId) {
         const tool = FEATURED_AI_TOOLS.find((t) => t.id === selectedToolId);
@@ -545,7 +577,7 @@ export default function App() {
       return [...list].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0));
     }
     return list;
-  }, [allProjects, filter, selectedGenre, selectedToolId, savedIds, searchQuery, sortMode]);
+  }, [allProjects, filter, selectedGenre, selectedToolId, savedIds, searchQuery, sortMode, showMarvelShelf, marvelGameIds]);
 
   const activeProject = useMemo(
     () => allProjects.find((p) => p.id === activeProjectId) ?? null,
@@ -610,30 +642,33 @@ export default function App() {
       .slice(0, 6);
   }, [allProjects]);
 
-  const toggleSave = (id: string) => {
-    const isCurrentlySaved = savedIds.includes(id);
-    setSavedIds((prev) =>
-      isCurrentlySaved ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+  const handleOpenProject = useCallback((project: ShowcaseProject) => {
+    setActiveProjectId(project.id);
+  }, []);
 
-    if (user) {
-      if (isCurrentlySaved) {
-        void deleteUserBookmark(user.uid, id).catch((err) => {
-          console.error('Could not remove bookmark:', err);
-        });
-      } else {
-        void saveUserBookmark(user.uid, id).catch((err) => {
-          console.error('Could not save bookmark:', err);
-        });
+  const toggleSave = useCallback((id: string) => {
+    setSavedIds((prev) => {
+      const isCurrentlySaved = prev.includes(id);
+      if (user) {
+        if (isCurrentlySaved) {
+          void deleteUserBookmark(user.uid, id).catch((err) => {
+            console.error('Could not remove bookmark:', err);
+          });
+        } else {
+          void saveUserBookmark(user.uid, id).catch((err) => {
+            console.error('Could not save bookmark:', err);
+          });
+        }
       }
-    }
-  };
+      return isCurrentlySaved ? prev.filter((item) => item !== id) : [...prev, id];
+    });
+  }, [user]);
 
-  const toggleLike = (id: string) => {
+  const toggleLike = useCallback((id: string) => {
     setLikedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+  }, []);
 
   const handleCreateSubmission = async (payload: SubmitProjectPayload) => {
     if (!user) throw new Error('Authentication required');
@@ -1038,10 +1073,10 @@ export default function App() {
   return (
     <div
       style={customPageBg ? { backgroundColor: customPageBg } : undefined}
-      className="min-h-screen bg-white dark:bg-[#060913] text-[#0A0F1D] dark:text-[#F1F5F9] flex flex-col transition-colors duration-200"
+      className="min-h-screen bg-white dark:bg-[#060913] text-[#0A0F1D] dark:text-[#F1F5F9] flex flex-col"
     >
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#010514]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#010514]/98">
         <div
           style={containerStyleOverride}
           className={`${SECTION_CONTAINER_CLASS} h-full grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4`}
@@ -1226,7 +1261,7 @@ export default function App() {
         >
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50/95 dark:bg-rose-950/95 backdrop-blur-md border border-rose-200 dark:border-rose-800/60 shadow-lg text-[13px] text-rose-700 dark:text-rose-200"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800/60 shadow-lg text-[13px] text-rose-700 dark:text-rose-200"
           >
             <span>{authError}</span>
             <button
@@ -1244,7 +1279,7 @@ export default function App() {
       <main
         id="top"
         style={customPageBg ? { backgroundColor: customPageBg } : undefined}
-        className="flex-1 bg-white dark:bg-[#060913] transition-colors duration-200"
+        className="flex-1 bg-white dark:bg-[#060913]"
       >
         {activeView === 'leaderboard' ? (
           <Leaderboard
@@ -1262,7 +1297,7 @@ export default function App() {
             gridStyle={gridStyleOverride}
             onToggleSave={toggleSave}
             onToggleLike={toggleLike}
-            onOpenProject={(p) => setActiveProjectId(p.id)}
+            onOpenProject={handleOpenProject}
             onUpdateImage={handleUpdateProjectImage}
             getAdminRank={isSiteOwner ? getAdminRank : undefined}
             onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
@@ -1462,6 +1497,7 @@ export default function App() {
                       </button>
                       {availableGenres.map(([genre, count]) => {
                         const active = selectedGenre === genre;
+                        const isMarvel = genre === 'Marvel';
                         return (
                           <button
                             key={genre}
@@ -1472,12 +1508,19 @@ export default function App() {
                             }}
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                               active
-                                ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
-                                : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
+                                ? isMarvel
+                                  ? 'bg-[#ED1D24] text-white border-[#ED1D24] shadow-[0_6px_18px_-6px_rgba(237,29,36,0.65)]'
+                                  : 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
+                                : isMarvel
+                                  ? 'bg-[#FFF5F5] dark:bg-[#220B0D] text-[#B91C1C] dark:text-[#FCA5A5] border-[#ED1D24]/30 hover:border-[#ED1D24]/70'
+                                  : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
                             }`}
                           >
+                            {isMarvel && (
+                              <MarvelIcon className="w-[18px] h-[12px] shrink-0 rounded-[2px]" />
+                            )}
                             <span>{genre}</span>
-                            <span className={active ? 'opacity-75' : 'text-[#64748B] dark:text-[#94A3B8]'}>
+                            <span className={active ? 'opacity-80' : isMarvel ? 'opacity-70' : 'text-[#64748B] dark:text-[#94A3B8]'}>
                               {count}
                             </span>
                           </button>
@@ -1488,20 +1531,75 @@ export default function App() {
                 </>
               )}
 
+              {/* Dedicated Marvel Games showcase row inside Home & Games views */}
+              {showMarvelShelf && (
+                  <div id="marvel-games" className="mb-7 sm:mb-9 scroll-mt-20 cv-auto">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4 mb-3 sm:mb-4">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <MarvelIcon className="w-8 h-[22px] sm:w-9 sm:h-6 shrink-0 rounded-[4px] shadow-[0_6px_16px_-6px_rgba(237,29,36,0.75)]" />
+                        <h2 className={SECTION_HEADING_CLASS}>Marvel Games</h2>
+                      </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+                        <span className="text-[12px] sm:text-[12.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                          {marvelGames.length} builds · Full prompts
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilter('Game');
+                            setSelectedGenre('Marvel');
+                            document.getElementById('latest')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="inline-flex items-center gap-1 text-[12.5px] sm:text-[13px] font-semibold text-[#DC2626] dark:text-[#F87171] hover:underline whitespace-nowrap"
+                        >
+                          <span>View all {marvelGames.length}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <ProjectCardGrid
+                      projects={showSplitHome ? marvelGames.slice(0, 5) : marvelGames}
+                      keyPrefix="marvel-shelf"
+                      savedIds={savedIds}
+                      likedIds={likedIds}
+                      currentUserUid={user?.uid}
+                      isSiteOwner={isSiteOwner}
+                      cardScale={activeLayout.cardScale}
+                      cardLayout={activeDesign.cards.layout}
+                      cardDarkOverlay={activeDesign.cards.darkOverlay}
+                      gridStyle={gridStyleOverride}
+                      onToggleSave={toggleSave}
+                      onToggleLike={toggleLike}
+                      onOpen={handleOpenProject}
+                      onUpdateImage={handleUpdateProjectImage}
+                      getAdminRank={isSiteOwner ? getAdminRank : undefined}
+                      onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
+                      onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+                      onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
+                    />
+                  </div>
+                )}
+
               {filteredProjects.length > 0 ? (
                 <div id="latest" className="space-y-5 sm:space-y-7 scroll-mt-20">
                   <div>
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4 mb-3 sm:mb-4">
-                      <h2 className={SECTION_HEADING_CLASS}>
-                        {searchQuery.trim()
-                          ? `Search results for "${searchQuery.trim()}"`
-                          : showSplitHome
-                            ? 'Latest game uploads'
-                            : selectedGenre !== 'All'
-                              ? `${selectedGenre} ${filter === 'App' || filter === 'Dashboard' ? 'apps' : 'games'}`
-                              : filter === 'All'
-                                ? 'All builds'
-                                : `${filterItems.find((i) => i.id === filter)?.label ?? filter}`}
+                      <h2 className={`${SECTION_HEADING_CLASS} flex items-center gap-2.5`}>
+                        {selectedGenre === 'Marvel' && !searchQuery.trim() && (
+                          <MarvelIcon className="w-8 h-[22px] sm:w-9 sm:h-6 shrink-0 rounded-[4px] shadow-[0_6px_16px_-6px_rgba(237,29,36,0.75)]" />
+                        )}
+                        <span>
+                          {searchQuery.trim()
+                            ? `Search results for "${searchQuery.trim()}"`
+                            : showSplitHome
+                              ? 'Latest game uploads'
+                              : selectedGenre !== 'All'
+                                ? `${selectedGenre} ${filter === 'App' || filter === 'Dashboard' ? 'apps' : 'games'}`
+                                : filter === 'All'
+                                  ? 'All builds'
+                                  : `${filterItems.find((i) => i.id === filter)?.label ?? filter}`}
+                        </span>
                       </h2>
                       <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
                         <span className="text-[12px] sm:text-[12.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
@@ -1543,7 +1641,7 @@ export default function App() {
                       gridStyle={gridStyleOverride}
                       onToggleSave={toggleSave}
                       onToggleLike={toggleLike}
-                      onOpen={(p) => setActiveProjectId(p.id)}
+                      onOpen={handleOpenProject}
                       onUpdateImage={handleUpdateProjectImage}
                       getAdminRank={isSiteOwner ? getAdminRank : undefined}
                       onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
@@ -1614,7 +1712,7 @@ export default function App() {
                         gridStyle={gridStyleOverride}
                         onToggleSave={toggleSave}
                         onToggleLike={toggleLike}
-                        onOpen={(p) => setActiveProjectId(p.id)}
+                        onOpen={handleOpenProject}
                         onUpdateImage={handleUpdateProjectImage}
                         getAdminRank={isSiteOwner ? getAdminRank : undefined}
                         onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
@@ -1659,7 +1757,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="relative border-t border-[#E2E8F0] dark:border-white/10 pt-8 pb-28 sm:pt-10 sm:pb-24 bg-[#F8FAFC] dark:bg-[#040914] transition-colors duration-200 overflow-hidden">
+      <footer className="relative border-t border-[#E2E8F0] dark:border-white/10 pt-8 pb-28 sm:pt-10 sm:pb-24 bg-[#F8FAFC] dark:bg-[#040914] overflow-hidden cv-auto">
         {/* Subtle top electric-blue hairline glow */}
         <div
           aria-hidden="true"
@@ -1742,7 +1840,7 @@ export default function App() {
                   </div>
 
                   {/* Right: Interactive 3D tilt slot card */}
-                  <TiltShowcaseCard className="h-full rounded-2xl border border-white/[0.12] hover:border-[#F5C542]/45 bg-gradient-to-b from-white/[0.06] to-white/[0.02] backdrop-blur-md p-6 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.75)] hover:shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_28px_60px_-24px_rgba(245,197,66,0.22)]">
+                  <TiltShowcaseCard className="h-full rounded-2xl border border-white/[0.12] hover:border-[#F5C542]/45 bg-[#0A1120] p-6 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.75)] hover:shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_28px_60px_-24px_rgba(245,197,66,0.22)]">
                     <div>
                       <div className="flex items-center justify-between gap-2 pb-5 border-b border-white/[0.08]">
                         <span className="text-[13.5px] font-bold text-[#F5C542] tracking-tight">
@@ -1973,123 +2071,129 @@ export default function App() {
         onOpenSubmit={() => setSubmitOpen(true)}
       />
 
-      <ProjectModal
-        project={activeProject}
-        isSaved={activeProject ? savedIds.includes(activeProject.id) : false}
-        canDelete={Boolean(
-          activeProject?.isUserSubmitted &&
-            user &&
-            (activeProject.ownerId === user.uid || isSiteOwner)
+      <Suspense fallback={null}>
+        {activeProject && (
+          <ProjectModal
+            project={activeProject}
+            isSaved={savedIds.includes(activeProject.id)}
+            canDelete={Boolean(
+              activeProject.isUserSubmitted &&
+                user &&
+                (activeProject.ownerId === user.uid || isSiteOwner)
+            )}
+            isOwner={isSiteOwner}
+            onClose={() => {
+              setActiveProjectId(null);
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                if (
+                  url.searchParams.has('game') ||
+                  url.searchParams.has('app') ||
+                  url.searchParams.has('project') ||
+                  url.searchParams.has('item')
+                ) {
+                  url.searchParams.delete('game');
+                  url.searchParams.delete('app');
+                  url.searchParams.delete('project');
+                  url.searchParams.delete('item');
+                  window.history.replaceState({}, '', url.toString());
+                }
+              }
+            }}
+            onPrev={() => cycleProject(-1)}
+            onNext={() => cycleProject(1)}
+            onToggleSave={toggleSave}
+            onDelete={(id) =>
+              void handleDeleteProject(id).catch((err) =>
+                showToast(err instanceof Error ? err.message : 'Could not delete entry.')
+              )
+            }
+            onUpdateImage={handleUpdateProjectImage}
+            onShare={(p) => showToast(`Share link copied for ${p.title}!`)}
+            onOwnerEdit={(id) => {
+              setActiveProjectId(null);
+              openOwnerPanel('manage', id);
+            }}
+            onOwnerDelete={(p) => {
+              setActiveProjectId(null);
+              setPendingDelete(p);
+            }}
+          />
         )}
-        isOwner={isSiteOwner}
-        onClose={() => {
-          setActiveProjectId(null);
-          if (typeof window !== 'undefined') {
-            const url = new URL(window.location.href);
-            if (
-              url.searchParams.has('game') ||
-              url.searchParams.has('app') ||
-              url.searchParams.has('project') ||
-              url.searchParams.has('item')
-            ) {
-              url.searchParams.delete('game');
-              url.searchParams.delete('app');
-              url.searchParams.delete('project');
-              url.searchParams.delete('item');
-              window.history.replaceState({}, '', url.toString());
-            }
-          }
-        }}
-        onPrev={() => cycleProject(-1)}
-        onNext={() => cycleProject(1)}
-        onToggleSave={toggleSave}
-        onDelete={(id) =>
-          void handleDeleteProject(id).catch((err) =>
-            showToast(err instanceof Error ? err.message : 'Could not delete entry.')
-          )
-        }
-        onUpdateImage={handleUpdateProjectImage}
-        onShare={(p) => showToast(`Share link copied for ${p.title}!`)}
-        onOwnerEdit={(id) => {
-          setActiveProjectId(null);
-          openOwnerPanel('manage', id);
-        }}
-        onOwnerDelete={(p) => {
-          setActiveProjectId(null);
-          setPendingDelete(p);
-        }}
-      />
 
-      <SubmitPromptModal
-        isOpen={submitOpen}
-        onClose={() => setSubmitOpen(false)}
-        onSubmit={handleCreateSubmission}
-      />
+        {submitOpen && (
+          <SubmitPromptModal
+            isOpen={submitOpen}
+            onClose={() => setSubmitOpen(false)}
+            onSubmit={handleCreateSubmission}
+          />
+        )}
 
-      {isSiteOwner && (
-        <AdminPanelModal
-          isOpen={adminOpen}
-          user={user}
-          projects={allProjects}
-          rawProjects={adminRawProjects}
-          overrides={catalogOverrides}
-          featured={featuredPlacements}
-          designConfig={publishedDesign}
-          initialProjectId={adminEditId}
-          initialTab={adminTab}
-          onClose={() => setAdminOpen(false)}
-          onSaveFeatured={handleSaveFeatured}
-          onSaveOverride={handleSaveOverride}
-          onResetOverride={handleResetOverride}
-          onDeleteSubmission={handleDeleteProject}
-          onRequestDelete={(project) => setPendingDelete(project)}
-          onCreateEntry={handleCreateSubmission}
-          onSaveLayoutSettings={async (nextConfig) => {
-            if (!user || !isSiteOwner) {
-              throw new Error('Only the verified site owner can update layout settings.');
-            }
-            const saved = await publishDesign(user, nextConfig);
-            setPublishedDesign(saved);
-            setDraftDesign(saved);
-            setDesignDirty(false);
-            showToast('Padding settings published live.');
-          }}
-          onOpenCustomizer={() => {
-            setAdminOpen(false);
-            setDesignStatus('');
-            setDesignError('');
-            setCustomizeDevice(viewportBreakpoint);
-            setCustomizeMode(true);
-          }}
-        />
-      )}
+        {isSiteOwner && adminOpen && (
+          <AdminPanelModal
+            isOpen={adminOpen}
+            user={user}
+            projects={allProjects}
+            rawProjects={adminRawProjects}
+            overrides={catalogOverrides}
+            featured={featuredPlacements}
+            designConfig={publishedDesign}
+            initialProjectId={adminEditId}
+            initialTab={adminTab}
+            onClose={() => setAdminOpen(false)}
+            onSaveFeatured={handleSaveFeatured}
+            onSaveOverride={handleSaveOverride}
+            onResetOverride={handleResetOverride}
+            onDeleteSubmission={handleDeleteProject}
+            onRequestDelete={(project) => setPendingDelete(project)}
+            onCreateEntry={handleCreateSubmission}
+            onSaveLayoutSettings={async (nextConfig) => {
+              if (!user || !isSiteOwner) {
+                throw new Error('Only the verified site owner can update layout settings.');
+              }
+              const saved = await publishDesign(user, nextConfig);
+              setPublishedDesign(saved);
+              setDraftDesign(saved);
+              setDesignDirty(false);
+              showToast('Padding settings published live.');
+            }}
+            onOpenCustomizer={() => {
+              setAdminOpen(false);
+              setDesignStatus('');
+              setDesignError('');
+              setCustomizeDevice(viewportBreakpoint);
+              setCustomizeMode(true);
+            }}
+          />
+        )}
 
-      {isSiteOwner && customizeMode && (
-        <CustomizeEditorPanel
-          isOwner={isSiteOwner}
-          config={draftDesign}
-          activeDevice={customizeDevice}
-          canUndo={designPast.length > 0}
-          canRedo={designFuture.length > 0}
-          saving={designSaving}
-          publishing={designPublishing}
-          dirty={designDirty}
-          statusMessage={designStatus}
-          errorMessage={designError}
-          onChangeDevice={setCustomizeDevice}
-          onChangeConfig={updateDraftConfig}
-          onUndo={handleUndoDesign}
-          onRedo={handleRedoDesign}
-          onReset={handleResetDesign}
-          onSaveDraft={() => void handleSaveDraftDesign()}
-          onPublish={() => void handlePublishDesign()}
-          onOpenAdminPanel={() => {
-            setCustomizeMode(false);
-            openOwnerPanel('manage');
-          }}
-          onClose={() => setCustomizeMode(false)}
-        />
-      )}
+        {isSiteOwner && customizeMode && (
+          <CustomizeEditorPanel
+            isOwner={isSiteOwner}
+            config={draftDesign}
+            activeDevice={customizeDevice}
+            canUndo={designPast.length > 0}
+            canRedo={designFuture.length > 0}
+            saving={designSaving}
+            publishing={designPublishing}
+            dirty={designDirty}
+            statusMessage={designStatus}
+            errorMessage={designError}
+            onChangeDevice={setCustomizeDevice}
+            onChangeConfig={updateDraftConfig}
+            onUndo={handleUndoDesign}
+            onRedo={handleRedoDesign}
+            onReset={handleResetDesign}
+            onSaveDraft={() => void handleSaveDraftDesign()}
+            onPublish={() => void handlePublishDesign()}
+            onOpenAdminPanel={() => {
+              setCustomizeMode(false);
+              openOwnerPanel('manage');
+            }}
+            onClose={() => setCustomizeMode(false)}
+          />
+        )}
+      </Suspense>
 
       {/* Owner-only inline delete confirmation dialog */}
       {isSiteOwner && pendingDelete && (
@@ -2097,7 +2201,7 @@ export default function App() {
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="confirm-delete-title"
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/78"
           onClick={() => !deleteBusy && setPendingDelete(null)}
         >
           <div
@@ -2145,7 +2249,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="showcase-email-modal-title"
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/78"
           onClick={() => setShowcaseEmailOpen(false)}
         >
           <div
@@ -2272,7 +2376,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[65] px-4 py-2.5 rounded-full bg-[#061024]/92 backdrop-blur-xl border border-white/20 text-white text-[12.5px] font-semibold shadow-2xl whitespace-nowrap"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[65] px-4 py-2.5 rounded-full bg-[#061024] border border-white/20 text-white text-[12.5px] font-semibold shadow-2xl whitespace-nowrap"
         >
           {toastMsg}
         </div>

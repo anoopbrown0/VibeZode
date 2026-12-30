@@ -54,14 +54,22 @@ function cleanDescriptionForPrompt(description: string): string {
   return noTrailingFragment.endsWith('.') ? noTrailingFragment : `${noTrailingFragment}.`;
 }
 
+function normalizePromptText(raw: string): string {
+  return (raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /**
  * Audits an entry's existing prompt.
- * - Authentic creator prompts with >= 50 specific words are preserved verbatim as `creator`.
+ * - Complete prompts with >= 50 specific words are preserved verbatim (including line breaks) as `creator`.
  * - Short or generic prompts are preserved separately in `originalPrompt` and paired with
- *   a detailed, project-specific >= 50-word prompt grounded strictly in verified item metadata.
+ *   a detailed, project-specific build prompt grounded in item metadata.
  */
 export function auditProjectPrompt(item: AuditedPromptInput): AuditedPromptResult {
-  const rawPrompt = (item.prompt || '').replace(/\s+/g, ' ').trim();
+  const rawPrompt = normalizePromptText(item.prompt || '');
   const rawWords = countWords(rawPrompt);
   const isGeneric = GENERIC_PROMPT_PATTERN.test(rawPrompt);
 
@@ -84,48 +92,58 @@ export function auditProjectPrompt(item: AuditedPromptInput): AuditedPromptResul
 
   const isGame = item.category === 'Game';
   const isDashboard = item.category === 'Dashboard';
+  const is3D = Boolean(item.highGraphics || /\b(3d|three\.js|webgl|fps|first-person|third-person)\b/i.test(`${item.title} ${genreLabel} ${descSentence} ${rawPrompt}`));
 
-  const opener = isGame
-    ? `Build "${item.title}", a responsive browser-playable ${genreLabel.toLowerCase()} game designed for immediate play without downloads or accounts.`
-    : isDashboard
-      ? `Build "${item.title}", a focused ${genreLabel.toLowerCase()} dashboard and web application structured for clarity, fast scanning, and responsive desktop and mobile use.`
-      : `Build "${item.title}", a polished ${genreLabel.toLowerCase()} web application designed for clean usability across desktop, tablet, and mobile screens.`;
+  const conceptLine = [
+    rawPrompt && !isGeneric ? (rawPrompt.endsWith('.') ? rawPrompt : `${rawPrompt}.`) : '',
+    descSentence,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  const coreIntent = rawPrompt && !isGeneric
-    ? `Core concept: ${rawPrompt.endsWith('.') ? rawPrompt : `${rawPrompt}.`}`
-    : '';
-
-  const functionality = descSentence
-    ? `Implement the exact experience described here: ${descSentence}`
-    : isGame
-      ? `Provide responsive keyboard and touch controls, smooth frame pacing, clear scoring or progression feedback, and an instant replay loop.`
-      : `Present clear navigation, structured content views, responsive cards, and intuitive interactive states aligned with the core product workflow.`;
-
-  const visualNotes = descriptorList.length > 0
-    ? `Follow a cohesive visual direction shaped around ${descriptorList.join(', ')} aesthetics with balanced contrast, crisp typography, and restrained transitions.`
-    : item.highGraphics
-      ? `Deliver polished real-time visuals with strong figure-ground contrast, smooth animation, clean lighting cues, and an uncluttered viewport HUD.`
-      : isGame
-        ? `Keep the visual presentation sharp, legible, and atmospheric with a clean game canvas, readable UI overlays, and clear feedback on every action.`
-        : `Use crisp typography, generous spacing, refined borders, strong text contrast, and subtle interactive feedback across light and dark viewing contexts.`;
-
-  const mechanicsLine = isGame
-    ? item.multiplayer
-      ? `Ensure smooth session flow including match entry, real-time state feedback, win/loss resolution, and fast rematch controls tailored for multiplayer play.`
-      : `Include an intuitive start screen, responsive input handling, clear state indicators for progress and outcomes, and frictionless restart flow.`
-    : `Ensure accessible focus states, fast initial rendering, clean responsive layout breakpoints, and dependable interactive behavior across every section.`;
-
-  const groundingLine = item.model
-    ? `Target the quality standard expected from ${item.model} builds, keeping the finished app self-contained for browser delivery on hosts like ${host}.`
-    : `Deliver clean, self-contained browser-ready architecture suitable for instant deployment at ${host}, credited in style to ${item.author}'s showcase concept.`;
-
-  const parts = [opener, coreIntent, functionality, visualNotes, mechanicsLine, groundingLine].filter(Boolean);
-  let enhanced = parts.join(' ').replace(/\s+/g, ' ').trim();
-
-  // Safety guarantee: ensure strictly >= 50 words even for sparse metadata
-  if (countWords(enhanced) < MIN_PROMPT_WORDS) {
-    enhanced = `${enhanced} Maintain semantic HTML structure, keyboard accessibility, smooth touch targets on mobile screens, and clear error or empty states so visitors can immediately explore and interact with "${item.title}".`;
-  }
+  const enhanced = isGame
+    ? [
+        `Build "${item.title}" — a complete, fully playable ${is3D ? '3D' : '2D'} ${genreLabel.toLowerCase()} browser game built with ${is3D ? 'Three.js (loaded via CDN) and vanilla JavaScript' : 'HTML5 Canvas 2D and vanilla JavaScript'} in a single self-contained index.html file.`,
+        '',
+        'GAME CONCEPT & SETTING:',
+        conceptLine || `Create an engaging browser-playable ${genreLabel.toLowerCase()} game titled "${item.title}" with immediate playability and clear progression.`,
+        '',
+        'CORE GAMEPLAY LOOP & MECHANICS:',
+        item.multiplayer
+          ? '- Provide responsive core mechanics supporting both instant solo play against smart AI bots and structured local/online multiplayer rematch flow.'
+          : '- Implement tight, responsive controls, escalating challenge pacing, scoring/progression feedback, and clear win/loss states.',
+        '- Include accurate collision detection, fair difficulty curves, juicy impact/pickup feedback (particles, micro screen shake), and an instant zero-reload restart loop.',
+        '',
+        'CONTROLS (DESKTOP & MOBILE):',
+        '- Keyboard & mouse controls (WASD/Arrows + primary/secondary actions + Esc/P pause) plus an automatic on-screen touch overlay on mobile devices.',
+        '',
+        'VISUALS, AUDIO & POLISH:',
+        descriptorList.length > 0
+          ? `- Craft cohesive procedural visuals shaped around ${descriptorList.join(', ')} styling with strong figure-ground contrast and zero external broken assets.`
+          : '- Craft crisp procedural visuals with strong figure-ground contrast, smooth animations, atmospheric background lighting, and zero external broken assets.',
+        '- Synthesize Web Audio API sound effects (unlocked on first interaction) with a Mute toggle, full Start/Pause/Game Over screens, personal best saved in localStorage, and a fixed-timestep 60 FPS loop (dt clamped <= 0.05s).',
+        '',
+        'IMPLEMENTATION OUTPUT:',
+        'Output the complete runnable index.html code in one block with no placeholders or TODOs so it runs immediately on open.',
+      ].join('\n')
+    : [
+        `Build "${item.title}" — a complete, production-ready ${genreLabel.toLowerCase()} ${isDashboard ? 'dashboard & data web app' : 'web application'} built with React, TypeScript, and Tailwind CSS.`,
+        '',
+        'PRODUCT CONCEPT & PURPOSE:',
+        conceptLine || `Deliver a focused ${genreLabel.toLowerCase()} ${item.category.toLowerCase()} inspired by ${host}.`,
+        '',
+        'CORE FEATURES & INTERACTIVE FLOWS:',
+        '- Complete responsive layout with clear navigation, working search/filters, structured interactive views, detail drawers/modals, and realistic domain state persisted in localStorage.',
+        '- Ensure accessible focus states, inline form validation, clear empty states, and smooth interactive transitions across mobile and desktop viewports.',
+        '',
+        'VISUAL DESIGN:',
+        descriptorList.length > 0
+          ? `- Follow a cohesive visual direction grounded in ${descriptorList.join(', ')} aesthetics with balanced contrast and crisp typography.`
+          : '- Use crisp typography, refined 1px borders, strong text contrast, and balanced spacing across light and dark contexts.',
+        '',
+        'IMPLEMENTATION OUTPUT:',
+        'Output complete runnable React + TypeScript + Tailwind code with all controls wired and zero TODOs.',
+      ].join('\n');
 
   return {
     prompt: enhanced,

@@ -21,8 +21,7 @@ import type { ProjectCategory, ShowcaseProject } from '../data/projects';
 
 export const SUBMISSIONS_COLLECTION = 'submissions';
 export const URL_PATTERN = /^https?:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?(\/.*)?$/;
-export const MIN_SUBMISSION_PROMPT_WORDS = 50;
-export const MAX_PROMPT_CHARS = 3000;
+export const MIN_SUBMISSION_PROMPT_WORDS = 1;
 
 export interface SubmissionDoc {
   ownerId: string;
@@ -170,10 +169,10 @@ export async function createSubmission(input: {
   media?: ProjectMediaItem[];
 }): Promise<void> {
   const docPath = `${SUBMISSIONS_COLLECTION}/${input.id}`;
-  const cleanPrompt = input.prompt.trim().slice(0, MAX_PROMPT_CHARS);
+  const cleanPrompt = input.prompt.trim();
   const actualWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
   if (actualWords < MIN_SUBMISSION_PROMPT_WORDS) {
-    throw new Error(`Prompt must be at least ${MIN_SUBMISSION_PROMPT_WORDS} words.`);
+    throw new Error('Please enter a prompt.');
   }
 
   const sanitizedMedia = sanitizeMediaList(input.media);
@@ -191,7 +190,7 @@ export async function createSubmission(input: {
     category: input.category,
     summary: input.summary.trim().slice(0, 240),
     prompt: cleanPrompt,
-    promptWords: Math.max(MIN_SUBMISSION_PROMPT_WORDS, Math.min(600, actualWords)),
+    promptWords: Math.max(1, actualWords),
     promptSource: input.promptSource ?? 'creator',
     websiteUrl: input.websiteUrl.trim().slice(0, 300),
     authorName: input.authorName.trim().slice(0, 60) || 'Creator',

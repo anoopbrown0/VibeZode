@@ -261,12 +261,12 @@ export async function saveCatalogOverride(
   }
   if (patch.prompt !== undefined) {
     const v = patch.prompt.trim();
-    if (v.length < 10 || v.length > 3000) throw new Error('Prompt must be between 10 and 3000 characters.');
+    if (v.length < 1) throw new Error('Prompt cannot be empty.');
     payload.prompt = v;
-    payload.promptWords = Math.max(1, Math.min(600, v.split(/\s+/).filter(Boolean).length));
+    payload.promptWords = Math.max(1, v.split(/\s+/).filter(Boolean).length);
   }
   if (patch.aiPrompt !== undefined) {
-    payload.aiPrompt = patch.aiPrompt.trim().slice(0, 3000);
+    payload.aiPrompt = patch.aiPrompt.trim();
   }
   if (patch.promptSource !== undefined) {
     payload.promptSource = patch.promptSource;

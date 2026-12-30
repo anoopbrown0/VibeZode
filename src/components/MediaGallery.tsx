@@ -121,6 +121,7 @@ export function MediaGallery({
         alt={item.alt ?? title}
         referrerPolicy="no-referrer"
         loading={isFullscreen ? 'eager' : 'lazy'}
+        decoding="async"
         onError={() =>
           setImgErrorIds((prev) => {
             const next = new Set(prev);
@@ -186,7 +187,7 @@ export function MediaGallery({
                   href={websiteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`pointer-events-auto inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full text-[14.5px] sm:text-[16px] font-extrabold tracking-[-0.01em] shadow-[0_18px_44px_-10px_rgba(0,0,0,0.85)] backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
+                  className={`pointer-events-auto inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full text-[14.5px] sm:text-[16px] font-extrabold tracking-[-0.01em] shadow-[0_18px_44px_-10px_rgba(0,0,0,0.85)] ${
                     isGame
                       ? 'bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] text-[#110C02]'
                       : 'bg-white text-[#090D16] hover:bg-[#E0F2FE]'
@@ -203,7 +204,7 @@ export function MediaGallery({
                 <button
                   type="button"
                   onClick={onPlayDemo}
-                  className={`pointer-events-auto inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full text-[14.5px] sm:text-[16px] font-extrabold tracking-[-0.01em] shadow-[0_18px_44px_-10px_rgba(0,0,0,0.85)] backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
+                  className={`pointer-events-auto inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full text-[14.5px] sm:text-[16px] font-extrabold tracking-[-0.01em] shadow-[0_18px_44px_-10px_rgba(0,0,0,0.85)] ${
                     isGame
                       ? 'bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] text-[#110C02]'
                       : 'bg-white text-[#090D16] hover:bg-[#E0F2FE]'
@@ -224,7 +225,7 @@ export function MediaGallery({
               type="button"
               onClick={() => setActiveIndex((prev) => (prev - 1 + count) % count)}
               aria-label="Previous media"
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md border border-white/20 flex items-center justify-center transition-colors"
+              className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/75 hover:bg-black/90 text-white border border-white/20 flex items-center justify-center transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -232,7 +233,7 @@ export function MediaGallery({
               type="button"
               onClick={() => setActiveIndex((prev) => (prev + 1) % count)}
               aria-label="Next media"
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md border border-white/20 flex items-center justify-center transition-colors"
+              className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/75 hover:bg-black/90 text-white border border-white/20 flex items-center justify-center transition-colors"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -242,7 +243,7 @@ export function MediaGallery({
         {/* Counter & Fullscreen toggle */}
         <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5">
           {count > 1 && (
-            <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white tabular-nums">
+            <span className="px-2.5 py-1 rounded-full bg-black/78 border border-white/15 text-[11px] font-semibold text-white tabular-nums">
               {safeIndex + 1} / {count}
             </span>
           )}
@@ -251,7 +252,7 @@ export function MediaGallery({
               type="button"
               onClick={() => setFullscreen(true)}
               aria-label="View fullscreen"
-              className="w-8 h-8 rounded-full bg-black/60 hover:bg-black/85 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-colors"
+              className="w-8 h-8 rounded-full bg-black/78 hover:bg-black/92 border border-white/20 text-white flex items-center justify-center transition-colors"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -312,7 +313,7 @@ export function MediaGallery({
           aria-modal="true"
           aria-label={`${title} fullscreen media`}
           onClick={() => setFullscreen(false)}
-          className="fixed inset-0 z-[70] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-8"
+          className="fixed inset-0 z-[70] bg-black/96 flex flex-col items-center justify-center p-4 sm:p-8"
         >
           <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
             {count > 1 && (

@@ -221,53 +221,19 @@ export function LeaderboardMountainBackdrop() {
     measure();
     drawFrame(0, 0);
 
+    let resizeTimer = 0;
     const ro = new ResizeObserver(() => {
-      measure();
-      if (prefersReducedMotion) drawFrame(0, 0);
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        measure();
+        drawFrame(0, 0);
+      }, 150);
     });
     ro.observe(container);
 
-    // Continuous calm upward float animation (skipped when reduced motion is requested)
-    let floatRafId = 0;
-    const speedPxPerSec = 14;
-    const startTime = performance.now();
-
-    if (!prefersReducedMotion) {
-      const tick = (now: number) => {
-        const elapsedSec = (now - startTime) / 1000;
-        drawFrame(elapsedSec * speedPxPerSec, elapsedSec);
-        floatRafId = window.requestAnimationFrame(tick);
-      };
-      floatRafId = window.requestAnimationFrame(tick);
-    }
-
-    // Fade icons out smoothly as the user scrolls down / the banner moves up
-    let scrollRafId = 0;
-    const updateScrollFade = () => {
-      scrollRafId = 0;
-      const rect = container.getBoundingClientRect();
-      const bannerHeight = Math.max(1, rect.height);
-      const scrolledPast = Math.max(0, -rect.top);
-      const fadeProgress = Math.min(1, scrolledPast / (bannerHeight * 0.85));
-      container.style.opacity = (1 - fadeProgress).toFixed(3);
-    };
-
-    const onScroll = () => {
-      if (!scrollRafId) {
-        scrollRafId = window.requestAnimationFrame(updateScrollFade);
-      }
-    };
-
-    updateScrollFade();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-
     return () => {
+      window.clearTimeout(resizeTimer);
       ro.disconnect();
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      if (floatRafId) window.cancelAnimationFrame(floatRafId);
-      if (scrollRafId) window.cancelAnimationFrame(scrollRafId);
     };
   }, []);
 
@@ -275,7 +241,7 @@ export function LeaderboardMountainBackdrop() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none select-none absolute inset-0 overflow-hidden transition-opacity duration-75"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
     </div>

@@ -135,7 +135,7 @@ export function BottomDock({
       {/* Mobile-only dark liquid glass bar that smoothly morphs into a compact pill on scroll down and returns with a slight delay on scroll up or on tap */}
       <div className="md:hidden pointer-events-auto relative flex justify-center w-full max-w-full">
         <div
-          className={`relative isolate overflow-hidden bg-gradient-to-b from-[#0B162C]/94 via-[#060E1F]/96 to-[#030712]/98 backdrop-blur-[32px] backdrop-saturate-[200%] border border-white/22 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.75),0_6px_18px_-4px_rgba(0,0,0,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.28),inset_0_-1px_1px_rgba(125,211,252,0.16)] transition-[width,height,border-radius,transform,box-shadow] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-[width,height] ${
+          className={`relative isolate overflow-hidden bg-gradient-to-b from-[#0B162C]/98 via-[#060E1F]/98 to-[#030712] border border-white/22 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)] transition-[width,height,border-radius] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
             mobileCollapsed
               ? 'w-[148px] h-[46px] rounded-full duration-[420ms] active:scale-95'
               : 'w-[min(368px,calc(100vw-1rem))] h-[68px] rounded-[30px] duration-[500ms]'
@@ -220,7 +220,7 @@ export function BottomDock({
       {/* Tablet & Desktop Apple-inspired Dark Liquid Glass Floating Nav Bar */}
       <nav
         aria-label="Desktop quick bar"
-        className="hidden md:flex pointer-events-auto relative isolate items-center gap-1.5 lg:gap-2 p-2 px-2.5 lg:px-3 rounded-[36px] overflow-hidden bg-gradient-to-b from-[#0B162C]/92 via-[#060E1F]/94 to-[#030712]/96 backdrop-blur-[36px] backdrop-saturate-[210%] border border-white/24 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.72),0_6px_20px_-6px_rgba(0,0,0,0.42),inset_0_1.5px_1px_rgba(255,255,255,0.34),inset_0_-1px_1px_rgba(125,211,252,0.18),inset_0_0_24px_rgba(255,255,255,0.04)] max-w-full"
+        className="hidden md:flex pointer-events-auto relative isolate items-center gap-1.5 lg:gap-2 p-2 px-2.5 lg:px-3 rounded-[36px] overflow-hidden bg-gradient-to-b from-[#0B162C]/98 via-[#060E1F]/98 to-[#030712] border border-white/24 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.26)] max-w-full"
       >
         {/* Specular liquid glass top curve & bounce */}
         <span
