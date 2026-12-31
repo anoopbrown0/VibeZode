@@ -32,6 +32,7 @@ import {
   type FeaturedSlotValues,
 } from '../lib/admin';
 import {
+  cloneConfig,
   DEFAULT_DESIGN_CONFIG,
   type DeviceBreakpoint,
   type DeviceLayoutConfig,
@@ -147,7 +148,7 @@ export function AdminPanelModal({
   const [newMedia, setNewMedia] = useState<ProjectMediaItem[]>([]);
   const [settingsDevice, setSettingsDevice] = useState<DeviceBreakpoint>('desktop');
   const [settingsDraft, setSettingsDraft] = useState<SiteDesignConfig>(() =>
-    structuredClone(designConfig ?? DEFAULT_DESIGN_CONFIG)
+    cloneConfig(designConfig ?? DEFAULT_DESIGN_CONFIG)
   );
 
   useEffect(() => {
@@ -155,7 +156,7 @@ export function AdminPanelModal({
     setTab(isMobile ? 'import' : initialTab);
     setStatusMessage('');
     setErrorMessage('');
-    setSettingsDraft(structuredClone(designConfig ?? DEFAULT_DESIGN_CONFIG));
+    setSettingsDraft(cloneConfig(designConfig ?? DEFAULT_DESIGN_CONFIG));
     setGameSlots([
       featured.slot1Id,
       featured.slot2Id,

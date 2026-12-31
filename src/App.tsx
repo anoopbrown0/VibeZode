@@ -56,6 +56,7 @@ import {
   type RankingSlot,
 } from './lib/admin';
 import {
+  cloneConfig,
   DEFAULT_DESIGN_CONFIG,
   fetchDraftDesign,
   fetchPublishedDesign,
@@ -121,7 +122,9 @@ export default function App() {
   const [savedIds, setSavedIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_SAVED_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
     } catch {
       return [];
     }
@@ -129,7 +132,9 @@ export default function App() {
   const [likedIds, setLikedIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_LIKED_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
     } catch {
       return [];
     }
@@ -156,10 +161,10 @@ export default function App() {
 
   // Design customization state (published loaded immediately from cache so padding never jumps)
   const [publishedDesign, setPublishedDesign] = useState<SiteDesignConfig>(
-    () => readCachedPublishedDesign() ?? structuredClone(DEFAULT_DESIGN_CONFIG)
+    () => readCachedPublishedDesign() ?? cloneConfig(DEFAULT_DESIGN_CONFIG)
   );
   const [draftDesign, setDraftDesign] = useState<SiteDesignConfig>(
-    () => readCachedPublishedDesign() ?? structuredClone(DEFAULT_DESIGN_CONFIG)
+    () => readCachedPublishedDesign() ?? cloneConfig(DEFAULT_DESIGN_CONFIG)
   );
   const [customizeMode, setCustomizeMode] = useState(false);
   const [customizeDevice, setCustomizeDevice] = useState<DeviceBreakpoint>(() => {
@@ -926,7 +931,7 @@ export default function App() {
   };
 
   const handleResetDesign = () => {
-    updateDraftConfig(structuredClone(DEFAULT_DESIGN_CONFIG));
+    updateDraftConfig(cloneConfig(DEFAULT_DESIGN_CONFIG));
     setDesignStatus('Reset preview to default styling. Save or Publish to apply.');
   };
 

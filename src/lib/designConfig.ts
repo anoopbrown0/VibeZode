@@ -172,8 +172,19 @@ function cleanLayout(raw: unknown, fallback: DeviceLayoutConfig): DeviceLayoutCo
   };
 }
 
+export function cloneConfig<T>(value: T): T {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.structuredClone === 'function') {
+    try {
+      return globalThis.structuredClone(value);
+    } catch {
+      // fall through to JSON clone
+    }
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export function sanitizeDesignConfig(raw: unknown): SiteDesignConfig {
-  if (!raw || typeof raw !== 'object') return structuredClone(DEFAULT_DESIGN_CONFIG);
+  if (!raw || typeof raw !== 'object') return cloneConfig(DEFAULT_DESIGN_CONFIG);
   const obj = raw as Record<string, unknown>;
   const rawLayouts = (obj.layouts && typeof obj.layouts === 'object' ? obj.layouts : {}) as Record<string, unknown>;
   const rawBanner = (obj.banner && typeof obj.banner === 'object' ? obj.banner : {}) as Record<string, unknown>;
@@ -278,15 +289,15 @@ export async function fetchPublishedDesign(): Promise<SiteDesignConfig> {
   const path = `${SITE_CONFIG_COLLECTION}/${DESIGN_PUBLISHED_DOC_ID}`;
   try {
     const snap = await getDoc(doc(db, SITE_CONFIG_COLLECTION, DESIGN_PUBLISHED_DOC_ID));
-    if (!snap.exists()) return structuredClone(DEFAULT_DESIGN_CONFIG);
+    if (!snap.exists()) return cloneConfig(DEFAULT_DESIGN_CONFIG);
     const data = snap.data() as { configJson?: string; version?: number };
-    if (typeof data.configJson !== 'string') return structuredClone(DEFAULT_DESIGN_CONFIG);
+    if (typeof data.configJson !== 'string') return cloneConfig(DEFAULT_DESIGN_CONFIG);
     const clean = sanitizeDesignConfig(JSON.parse(data.configJson));
     writeCachedPublishedDesign(clean);
     return clean;
   } catch (error) {
     console.warn(`Could not load ${path}:`, error);
-    return readCachedPublishedDesign() ?? structuredClone(DEFAULT_DESIGN_CONFIG);
+    return readCachedPublishedDesign() ?? cloneConfig(DEFAULT_DESIGN_CONFIG);
   }
 }
 

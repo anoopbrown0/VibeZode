@@ -12,7 +12,7 @@ export function TiltShowcaseCard({ children, className = '' }: TiltShowcaseCardP
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const el = cardRef.current;
     if (!el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;

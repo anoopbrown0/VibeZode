@@ -4,11 +4,19 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ExternalLink,
   Gamepad2,
   Layers,
   LayoutGrid,
+  Monitor,
   Play,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Users,
+  X,
 } from 'lucide-react';
 import type { ProjectCategory, ShowcaseProject } from '../data/projects';
 import type { RankingSlot } from '../lib/admin';
@@ -20,7 +28,6 @@ import { DeveloperLaptopScene } from './DeveloperLaptopScene';
 import { MagneticSparkStat } from './MagneticSparkStat';
 import { formatCompactCount, ProjectCard } from './ProjectCard';
 import {
-  ProjectCardGrid,
   SECTION_HEADING_CLASS,
   SectionContainer,
 } from './SectionLayout';
@@ -51,7 +58,6 @@ interface ShowcaseSectionProps {
 type ShowcaseCategory = 'All' | ProjectCategory;
 
 const INITIAL_SHOWCASE_COUNT = 30;
-const LOAD_MORE_STEP = 30;
 
 export function ShowcaseSection({
   projects,
@@ -76,13 +82,18 @@ export function ShowcaseSection({
   onAdminDelete,
 }: ShowcaseSectionProps) {
   const [category, setCategory] = useState<ShowcaseCategory>('All');
+  const [genreFilter, setGenreFilter] = useState<string | null>(null);
+  const [collectionFilter, setCollectionFilter] = useState<'multiplayer' | 'highGraphics' | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [toolFilter, setToolFilter] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<'featured' | 'plays' | 'title'>('featured');
   const [visibleCount, setVisibleCount] = useState(INITIAL_SHOWCASE_COUNT);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [activeAppIndex, setActiveAppIndex] = useState(0);
   const [isAppsPaused, setIsAppsPaused] = useState(false);
 
   const bannerRef = useRef<HTMLDivElement | null>(null);
+  const gridTopRef = useRef<HTMLDivElement | null>(null);
 
   const latestGames = useMemo(() => {
     const parseDate = (val: string) => {
@@ -147,6 +158,7 @@ export function ShowcaseSection({
     if (spotlightItems.length <= 1 || isAppsPaused) return;
     if (
       typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       return;
@@ -173,15 +185,72 @@ export function ShowcaseSection({
     [projects]
   );
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ShowcaseCategory, number> = {
+      All: projects.length,
+      Game: 0,
+      App: 0,
+      Dashboard: 0,
+    };
+    for (const p of projects) {
+      counts[p.category] = (counts[p.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [projects]);
+
+  const genreOptions = useMemo(() => {
+    const scope = category === 'All' ? projects : projects.filter((p) => p.category === category);
+    const counts = new Map<string, number>();
+    for (const p of scope) {
+      const g = p.genre?.trim();
+      if (!g) continue;
+      counts.set(g, (counts.get(g) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 14)
+      .map(([name, count]) => ({ name, count }));
+  }, [projects, category]);
+
+  const collectionCounts = useMemo(() => {
+    let multiplayer = 0;
+    let highGraphics = 0;
+    for (const p of projects) {
+      if (p.multiplayer) multiplayer += 1;
+      if (p.highGraphics) highGraphics += 1;
+    }
+    return { multiplayer, highGraphics };
+  }, [projects]);
+
+  const toolCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const tool of FEATURED_AI_TOOLS) {
+      map[tool.id] = projects.filter((p) => {
+        const hay = `${p.title} ${p.description} ${p.prompt} ${p.model ?? ''} ${p.genre ?? ''} ${p.category}`.toLowerCase();
+        return tool.keywords.some((kw) => hay.includes(kw));
+      }).length;
+    }
+    return map;
+  }, [projects]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
   const filtered = useMemo(() => {
     let list = projects.filter((p) => {
       if (category !== 'All' && p.category !== category) return false;
+      if (genreFilter && (p.genre?.trim() ?? '') !== genreFilter) return false;
+      if (collectionFilter === 'multiplayer' && !p.multiplayer) return false;
+      if (collectionFilter === 'highGraphics' && !p.highGraphics) return false;
       if (toolFilter) {
         const def = FEATURED_AI_TOOLS.find((t) => t.id === toolFilter);
         if (def) {
           const hay = `${p.title} ${p.description} ${p.prompt} ${p.model ?? ''} ${p.genre ?? ''} ${p.category}`.toLowerCase();
           if (!def.keywords.some((kw) => hay.includes(kw))) return false;
         }
+      }
+      if (normalizedQuery) {
+        const hay = `${p.title} ${p.author} ${p.description} ${p.genre ?? ''} ${p.category} ${p.model ?? ''} ${(p.tags ?? []).join(' ')}`.toLowerCase();
+        if (!hay.includes(normalizedQuery)) return false;
       }
       return true;
     });
@@ -202,7 +271,13 @@ export function ShowcaseSection({
           (b.year ?? 0) - (a.year ?? 0) ||
           (b.plays ?? 0) - (a.plays ?? 0)
       );
-      if (category === 'All' && !toolFilter) {
+      if (
+        category === 'All' &&
+        !genreFilter &&
+        !collectionFilter &&
+        !toolFilter &&
+        !normalizedQuery
+      ) {
         const apps = list.filter((p) => p.category === 'App' || p.category === 'Dashboard');
         const games = list.filter((p) => p.category === 'Game');
         const mixed: ShowcaseProject[] = [];
@@ -239,7 +314,34 @@ export function ShowcaseSection({
       }
     }
     return list;
-  }, [projects, category, toolFilter, sortMode, featuredIds]);
+  }, [projects, category, genreFilter, collectionFilter, toolFilter, normalizedQuery, sortMode, featuredIds]);
+
+  const hasActiveFilters = Boolean(
+    category !== 'All' || genreFilter || collectionFilter || toolFilter || normalizedQuery
+  );
+
+  const resetFilters = () => {
+    setCategory('All');
+    setGenreFilter(null);
+    setCollectionFilter(null);
+    setToolFilter(null);
+    setSearchQuery('');
+    setVisibleCount(INITIAL_SHOWCASE_COUNT);
+  };
+
+  const activeCategoryLabel = genreFilter
+    ? genreFilter
+    : collectionFilter === 'multiplayer'
+      ? 'Multiplayer'
+      : collectionFilter === 'highGraphics'
+        ? 'High Graphics'
+        : category === 'App'
+          ? 'Apps'
+          : category === 'Game'
+            ? 'Games'
+            : category === 'Dashboard'
+              ? 'Dashboards'
+              : 'All work';
 
   const visibleItems = filtered.slice(0, visibleCount);
   const remaining = Math.max(0, filtered.length - visibleCount);
@@ -688,55 +790,15 @@ export function ShowcaseSection({
         </div>
       )}
 
-      {/* Category & Sort toolbar — uniform vertical spacing on tablet & desktop */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 py-3.5 md:py-6">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
-          {(['All', 'Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
-            const active = category === cat;
-            const label =
-              cat === 'All' ? 'All work' : cat === 'Game' ? 'Games' : cat === 'App' ? 'Apps' : 'Dashboards';
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => {
-                  setCategory(cat);
-                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] sm:text-[12.5px] font-semibold border transition-all whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
-                    : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
-                }`}
-              >
-                {cat === 'All' && <Layers className="w-3.5 h-3.5" />}
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <select
-          value={sortMode}
-          onChange={(e) => setSortMode(e.target.value as 'featured' | 'plays' | 'title')}
-          aria-label="Sort showcase builds"
-          className="px-3 py-1.5 text-[12px] sm:text-[12.5px] font-semibold rounded-full bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-white/15 text-[#090D16] dark:text-white focus:outline-none focus:border-[#090D16] dark:focus:border-white/40"
-        >
-          <option value="featured">Curated</option>
-          <option value="plays">Most played</option>
-          <option value="title">Title A–Z</option>
-        </select>
-      </div>
-
-      {/* Mobile & Tablet (< lg): horizontal Latest Games strip using shared ProjectCard (20 games) */}
+      {/* Mobile & Tablet (< lg): horizontal Latest Games strip using shared ProjectCard */}
       {latestGames.length > 0 && (
-        <div className="lg:hidden mb-4 md:mb-6">
+        <div className="lg:hidden pt-4 pb-2 md:pt-6">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="inline-flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
               <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
               <span>Latest Games</span>
             </h2>
-            <span className="text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+            <span className="text-[12px] font-medium text-[#64748B] dark:text-[#94A3B8] tabular-nums">
               {latestGames.length} games
             </span>
           </div>
@@ -779,78 +841,539 @@ export function ShowcaseSection({
         </div>
       )}
 
-      {/* Unified Showcase grid featuring both apps and games (30 initially + Show more) */}
-      <div>
-        <div className="min-w-0">
-          {visibleItems.length > 0 ? (
-            <>
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
-                  <h2 className={SECTION_HEADING_CLASS}>
-                    {category === 'App'
-                      ? 'Apps'
-                      : category === 'Game'
-                        ? 'Games'
-                        : category === 'Dashboard'
-                          ? 'Dashboards'
-                          : 'Latest Apps and Games'}
-                  </h2>
-                  <span className="text-[12px] sm:text-[12.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                    Showing {visibleItems.length} of {filtered.length}{' '}
-                    {filtered.length === 1 ? 'build' : 'builds'}
-                  </span>
-                </div>
-                <ProjectCardGrid
-                  projects={visibleItems}
-                  savedIds={savedIds}
-                  likedIds={likedIds}
-                  currentUserUid={currentUserUid}
-                  isSiteOwner={isSiteOwner}
-                  cardScale={cardScale}
-                  cardLayout={cardLayout}
-                  cardDarkOverlay={cardDarkOverlay}
-                  showAiBadge
-                  aiIconMode={aiIconMode}
-                  gridStyle={gridStyle}
-                  onToggleSave={onToggleSave}
-                  onToggleLike={onToggleLike}
-                  onOpen={onOpenProject}
-                  onUpdateImage={onUpdateImage}
-                  getAdminRank={getAdminRank}
-                  onAdminSetRank={onAdminSetRank}
-                  onAdminEdit={onAdminEdit}
-                  onAdminDelete={onAdminDelete}
-                />
-              </div>
+      {/* Marketplace two-column layout: Left sticky categories sidebar + Right card grid */}
+      <div
+        ref={gridTopRef}
+        className="pt-5 md:pt-7 grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)] gap-6 lg:gap-8 items-start"
+      >
+        {/* Left Sidebar (Desktop lg+) */}
+        <aside
+          aria-label="Browse showcase categories and filters"
+          className="hidden lg:flex flex-col gap-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto pr-5 border-r border-[#E2E8F0] dark:border-white/[0.08]"
+        >
+          {/* Marketplace search */}
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setVisibleCount(INITIAL_SHOWCASE_COUNT);
+              }}
+              placeholder="Search showcase..."
+              aria-label="Search showcase apps and games"
+              className="w-full h-9 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
-              {remaining > 0 && (
-                <div className="mt-7 flex justify-center">
+          {/* Primary Type Categories */}
+          <div className="space-y-1.5">
+            <h3 className="px-2.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              Browse
+            </h3>
+            <ul className="space-y-0.5">
+              {(['All', 'Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
+                const active = category === cat && !genreFilter && !collectionFilter;
+                const label =
+                  cat === 'All'
+                    ? 'All work'
+                    : cat === 'Game'
+                      ? 'Games'
+                      : cat === 'App'
+                        ? 'Apps'
+                        : 'Dashboards';
+                const Icon =
+                  cat === 'All'
+                    ? Layers
+                    : cat === 'Game'
+                      ? Gamepad2
+                      : cat === 'App'
+                        ? LayoutGrid
+                        : Monitor;
+                return (
+                  <li key={cat}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategory(cat);
+                        setGenreFilter(null);
+                        setCollectionFilter(null);
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] font-semibold'
+                          : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] hover:text-[#0A0F1D] dark:hover:text-white font-medium'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                        <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                        <span className="truncate">{label}</span>
+                      </span>
+                      <span
+                        className={`text-[12px] tabular-nums shrink-0 ${
+                          active
+                            ? 'text-white/75 dark:text-[#090D16]/70'
+                            : 'text-[#64748B] dark:text-[#94A3B8]'
+                        }`}
+                      >
+                        {categoryCounts[cat]}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Genres / Sub-categories */}
+          {genreOptions.length > 0 && (
+            <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <h3 className="px-2.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                Categories
+              </h3>
+              <ul className="space-y-0.5">
+                {genreOptions.map((item) => {
+                  const active = genreFilter === item.name;
+                  return (
+                    <li key={item.name}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGenreFilter((prev) => (prev === item.name ? null : item.name));
+                          setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#E0F2FE] dark:bg-[#0EA5E9]/20 text-[#0369A1] dark:text-[#7DD3FC] font-semibold'
+                            : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] hover:text-[#0A0F1D] dark:hover:text-white font-medium'
+                        }`}
+                      >
+                        <span className="truncate">{item.name}</span>
+                        <span
+                          className={`text-[12px] tabular-nums shrink-0 ${
+                            active
+                              ? 'text-[#0369A1]/80 dark:text-[#7DD3FC]/80'
+                              : 'text-[#64748B] dark:text-[#94A3B8]'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          {/* Collections */}
+          {(collectionCounts.multiplayer > 0 || collectionCounts.highGraphics > 0) && (
+            <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+              <h3 className="px-2.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                Collections
+              </h3>
+              <ul className="space-y-0.5">
+                {collectionCounts.multiplayer > 0 && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCollectionFilter((prev) => (prev === 'multiplayer' ? null : 'multiplayer'));
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                        collectionFilter === 'multiplayer'
+                          ? 'bg-[#E0F2FE] dark:bg-[#0EA5E9]/20 text-[#0369A1] dark:text-[#7DD3FC] font-semibold'
+                          : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] hover:text-[#0A0F1D] dark:hover:text-white font-medium'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <Users className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                        <span>Multiplayer</span>
+                      </span>
+                      <span className="text-[12px] tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                        {collectionCounts.multiplayer}
+                      </span>
+                    </button>
+                  </li>
+                )}
+                {collectionCounts.highGraphics > 0 && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCollectionFilter((prev) => (prev === 'highGraphics' ? null : 'highGraphics'));
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                        collectionFilter === 'highGraphics'
+                          ? 'bg-[#E0F2FE] dark:bg-[#0EA5E9]/20 text-[#0369A1] dark:text-[#7DD3FC] font-semibold'
+                          : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] hover:text-[#0A0F1D] dark:hover:text-white font-medium'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                        <span>High graphics</span>
+                      </span>
+                      <span className="text-[12px] tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                        {collectionCounts.highGraphics}
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
+
+          {/* Built with AI tool */}
+          <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+            <h3 className="px-2.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              AI Tool
+            </h3>
+            <ul className="space-y-0.5">
+              {FEATURED_AI_TOOLS.map((tool) => {
+                const active = toolFilter === tool.id;
+                return (
+                  <li key={tool.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolFilter((prev) => (prev === tool.id ? null : tool.id));
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#E0F2FE] dark:bg-[#0EA5E9]/20 text-[#0369A1] dark:text-[#7DD3FC] font-semibold'
+                          : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] hover:text-[#0A0F1D] dark:hover:text-white font-medium'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <ToolEmblem id={tool.id} colorMode={aiIconMode} className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tool.name}</span>
+                      </span>
+                      <span className="text-[12px] tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                        {toolCounts[tool.id] ?? 0}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-white/15 text-[12.5px] font-semibold text-[#334155] dark:text-[#CBD5E1] hover:text-[#0A0F1D] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Reset filters</span>
+            </button>
+          )}
+        </aside>
+
+        {/* Right Column: Mobile filter bar + Marketplace header + Card grid */}
+        <div className="min-w-0">
+          {/* Mobile & Tablet (< lg) category bar & collapsible filter drawer */}
+          <div className="lg:hidden space-y-3 mb-4">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                  }}
+                  placeholder="Search showcase..."
+                  aria-label="Search showcase apps and games"
+                  className="w-full h-10 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8]"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setVisibleCount((prev) => prev + LOAD_MORE_STEP)}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35 text-[#090D16] dark:text-white text-[13.5px] font-semibold transition-all shadow-sm hover:shadow-md"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#94A3B8]"
                   >
-                    <span>
-                      Show More ({Math.min(LOAD_MORE_STEP, remaining)} of {remaining} left)
-                    </span>
-                    <ChevronDown className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-expanded={mobileFiltersOpen}
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg border text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  mobileFiltersOpen || genreFilter || collectionFilter
+                    ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
+                    : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Categories</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {(['All', 'Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
+                const active = category === cat && !genreFilter && !collectionFilter;
+                const label =
+                  cat === 'All'
+                    ? 'All work'
+                    : cat === 'Game'
+                      ? 'Games'
+                      : cat === 'App'
+                        ? 'Apps'
+                        : 'Dashboards';
+                return (
+                  <button
+                    key={`mob-cat-${cat}`}
+                    type="button"
+                    onClick={() => {
+                      setCategory(cat);
+                      setGenreFilter(null);
+                      setCollectionFilter(null);
+                      setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
+                        : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span className="tabular-nums opacity-70">{categoryCounts[cat]}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {mobileFiltersOpen && (
+              <div className="rounded-xl border border-[#E2E8F0] dark:border-white/12 bg-[#F8FAFC] dark:bg-[#0B1221] p-3.5 space-y-3">
+                {genreOptions.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                      Categories
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {genreOptions.map((item) => {
+                        const active = genreFilter === item.name;
+                        return (
+                          <button
+                            key={`mob-genre-${item.name}`}
+                            type="button"
+                            onClick={() => {
+                              setGenreFilter((prev) => (prev === item.name ? null : item.name));
+                              setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium border transition-colors ${
+                              active
+                                ? 'bg-[#0284C7] text-white border-transparent'
+                                : 'bg-white dark:bg-white/[0.06] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/12'
+                            }`}
+                          >
+                            {item.name} · {item.count}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+                  {collectionCounts.multiplayer > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCollectionFilter((prev) => (prev === 'multiplayer' ? null : 'multiplayer'));
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium border transition-colors ${
+                        collectionFilter === 'multiplayer'
+                          ? 'bg-[#0284C7] text-white border-transparent'
+                          : 'bg-white dark:bg-white/[0.06] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/12'
+                      }`}
+                    >
+                      Multiplayer · {collectionCounts.multiplayer}
+                    </button>
+                  )}
+                  {collectionCounts.highGraphics > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCollectionFilter((prev) => (prev === 'highGraphics' ? null : 'highGraphics'));
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium border transition-colors ${
+                        collectionFilter === 'highGraphics'
+                          ? 'bg-[#0284C7] text-white border-transparent'
+                          : 'bg-white dark:bg-white/[0.06] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/12'
+                      }`}
+                    >
+                      High graphics · {collectionCounts.highGraphics}
+                    </button>
+                  )}
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="ml-auto text-[12px] font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:underline"
+                    >
+                      Reset all
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column Header Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E2E8F0] dark:border-white/[0.08]">
+            <div className="min-w-0">
+              <h2 className={SECTION_HEADING_CLASS}>{activeCategoryLabel}</h2>
+              <p className="text-[12.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums mt-0.5">
+                Showing {visibleItems.length} of {filtered.length}{' '}
+                {filtered.length === 1 ? 'build' : 'builds'}
+                {toolFilter ? (
+                  <>
+                    {' '}
+                    <span aria-hidden="true">·</span>{' '}
+                    {FEATURED_AI_TOOLS.find((t) => t.id === toolFilter)?.name}
+                  </>
+                ) : null}
+                {hasActiveFilters && (
+                  <>
+                    {' '}
+                    <span aria-hidden="true">·</span>{' '}
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="font-semibold text-[#0284C7] dark:text-[#7DD3FC] hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as 'featured' | 'plays' | 'title')}
+              aria-label="Sort showcase builds"
+              className="h-9 px-3 text-[12.5px] font-semibold rounded-lg bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-white/15 text-[#090D16] dark:text-white focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] shrink-0"
+            >
+              <option value="featured">Curated</option>
+              <option value="plays">Most played</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </div>
+
+          {/* Right Card Grid */}
+          {visibleItems.length > 0 ? (
+            <>
+              <div
+                style={gridStyle}
+                className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 xl:gap-5 items-stretch"
+              >
+                {visibleItems.map((project) => {
+                  const isOwner = Boolean(
+                    project.isUserSubmitted && currentUserUid && project.ownerId === currentUserUid
+                  );
+                  const isLiked = likedIds.includes(project.id);
+                  return (
+                    <ProjectCard
+                      key={`showcase-market-${project.id}`}
+                      project={project}
+                      isSaved={savedIds.includes(project.id)}
+                      isLiked={isLiked}
+                      likeCount={(project.likes ?? 0) + (isLiked ? 1 : 0)}
+                      canEditImage={isOwner}
+                      isSiteOwner={isSiteOwner}
+                      cardScale={cardScale}
+                      cardLayout={cardLayout}
+                      cardDarkOverlay={cardDarkOverlay}
+                      showAiBadge
+                      aiIconMode={aiIconMode}
+                      onToggleSave={onToggleSave}
+                      onToggleLike={onToggleLike}
+                      onOpen={onOpenProject}
+                      onUpdateImage={isOwner ? onUpdateImage : undefined}
+                      currentAdminRank={isSiteOwner && getAdminRank ? getAdminRank(project) : null}
+                      onAdminSetRank={isSiteOwner ? onAdminSetRank : undefined}
+                      onAdminEdit={isSiteOwner ? onAdminEdit : undefined}
+                      onAdminDelete={isSiteOwner ? onAdminDelete : undefined}
+                    />
+                  );
+                })}
+              </div>
+
+              {filtered.length > INITIAL_SHOWCASE_COUNT && (
+                <div className="mt-7 flex justify-center">
+                  {remaining > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(filtered.length)}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35 text-[#090D16] dark:text-white text-[13.5px] font-semibold transition-all shadow-sm hover:shadow-md"
+                    >
+                      <span>Show more ({remaining} more)</span>
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                        gridTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35 text-[#090D16] dark:text-white text-[13.5px] font-semibold transition-all shadow-sm"
+                    >
+                      <span>Show less</span>
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#0F172A] px-6 py-16 text-center space-y-3">
-              <h2 className="font-display text-xl font-bold text-[#0A0F1D] dark:text-white">
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#0F172A] px-6 py-16 text-center space-y-3">
+              <h3 className="font-display text-xl font-bold text-[#0A0F1D] dark:text-white">
                 No showcase builds match those filters
-              </h2>
+              </h3>
+              <p className="text-[13.5px] text-[#64748B] dark:text-[#94A3B8]">
+                Try clearing a category, AI tool, or search term to browse more apps and games.
+              </p>
               <button
                 type="button"
-                onClick={() => {
-                  setCategory('All');
-                  setToolFilter(null);
-                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                }}
-                className="px-5 py-2.5 rounded-full bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] text-[13px] font-bold"
+                onClick={resetFilters}
+                className="px-5 py-2.5 rounded-lg bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] text-[13px] font-bold"
               >
                 Reset filters
               </button>

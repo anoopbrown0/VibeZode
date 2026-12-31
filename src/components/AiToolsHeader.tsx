@@ -219,7 +219,7 @@ export function AiToolsHeader({
 
   useEffect(() => {
     if (count <= 1 || isPaused || isDragging) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const intervalId = window.setInterval(() => {
       if (document.hidden) return;

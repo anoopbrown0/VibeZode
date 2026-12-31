@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  cloneConfig,
   DEFAULT_DESIGN_CONFIG,
   validateDesignConfigForPublish,
   type AiIconColorMode,
@@ -146,7 +147,7 @@ export function CustomizeEditorPanel({
       ...config,
       banner: {
         ...config.banner,
-        offsets: structuredClone(DEFAULT_DESIGN_CONFIG.banner.offsets),
+        offsets: cloneConfig(DEFAULT_DESIGN_CONFIG.banner.offsets),
       },
       search: {
         ...config.search,

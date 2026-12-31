@@ -208,14 +208,25 @@ export function LeaderboardMountainBackdrop() {
     measure();
     drawStatic();
 
-    const ro = new ResizeObserver(() => {
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        measure();
+        drawStatic();
+      });
+      ro.observe(container);
+
+      return () => {
+        ro.disconnect();
+      };
+    }
+
+    const onResize = () => {
       measure();
       drawStatic();
-    });
-    ro.observe(container);
-
+    };
+    window.addEventListener('resize', onResize);
     return () => {
-      ro.disconnect();
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
