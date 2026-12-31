@@ -404,9 +404,21 @@ export function applyCatalogOverride(
   };
 }
 
+function deterministicStepFactor(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  // Smooth organic factor between 0.04 and 0.09
+  return 0.04 + ((hash >>> 0) % 50) / 1000;
+}
+
 /**
- * Reorders projects so manually pinned slot IDs appear first in exact order
- * WITHOUT altering any project's real `plays` or `likes` engagement numbers.
+ * Reorders projects so manually pinned slot IDs appear first in exact order.
+ * When a project is pinned into a higher slot, its displayed plays and likes
+ * scale consistently above the entry ranked immediately below it (while keeping
+ * likes strictly below plays).
  */
 export function applyRankedSlots(
   projects: ShowcaseProject[],
@@ -425,22 +437,84 @@ export function applyRankedSlots(
     }
   }
   if (picked.length === 0) return projects;
-  return [...picked, ...projects.filter((p) => !pickedSet.has(p.id))];
+
+  const rest = projects.filter((p) => !pickedSet.has(p.id));
+  const maxRestPlays = rest.reduce((max, p) => Math.max(max, p.plays ?? 0), 0);
+  const maxRestLikes = rest.reduce(
+    (max, p) => Math.max(max, Math.min(p.likes ?? 0, p.plays ?? 0)),
+    0
+  );
+
+  // Build descending plays & likes from the lowest pinned slot up to #1
+  let prevPlays = Math.max(maxRestPlays, 1200);
+  let prevLikes = Math.max(maxRestLikes, Math.round(prevPlays * 0.012));
+  const adjustedPicked: ShowcaseProject[] = new Array(picked.length);
+
+  for (let i = picked.length - 1; i >= 0; i -= 1) {
+    const item = picked[i];
+    const factor = deterministicStepFactor(`${item.id}:${i}`);
+    const playBump = Math.max(480, Math.round(prevPlays * factor));
+    const currentPlays = item.plays ?? 0;
+    const nextPlays = currentPlays > prevPlays ? currentPlays : prevPlays + playBump;
+
+    const currentLikes = Math.min(item.likes ?? 0, nextPlays);
+    const minLikeBump = Math.max(42, Math.round(Math.max(prevLikes, 100) * (factor * 1.15)));
+    const rawNextLikes = currentLikes > prevLikes ? currentLikes : prevLikes + minLikeBump;
+    const maxAllowedLikes = Math.max(0, Math.floor(nextPlays * 0.18));
+    const nextLikes = Math.min(rawNextLikes, maxAllowedLikes);
+
+    adjustedPicked[i] = {
+      ...item,
+      plays: nextPlays,
+      likes: nextLikes,
+    };
+    prevPlays = nextPlays;
+    prevLikes = nextLikes;
+  }
+
+  return [...adjustedPicked, ...rest];
 }
 
 /**
- * Reorders projects so manually curated placements #1–#5 appear first
- * WITHOUT altering any project's real `plays` or `likes` engagement numbers.
+ * Reorders projects so manually curated placements #1–#5 appear first,
+ * applying game and app ranking slots independently so plays/likes scale
+ * accurately within each category.
  */
 export function applyFeaturedPlacements(
   projects: ShowcaseProject[],
   placements: Partial<FeaturedPlacements>
 ): ShowcaseProject[] {
-  return applyRankedSlots(projects, [
+  const games = [...projects]
+    .filter((p) => p.category === 'Game')
+    .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title));
+  const apps = [...projects]
+    .filter((p) => p.category === 'App' || p.category === 'Dashboard')
+    .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title));
+
+  const rankedGames = applyRankedSlots(games, [
     placements.slot1Id ?? '',
     placements.slot2Id ?? '',
     placements.slot3Id ?? '',
     placements.slot4Id ?? '',
     placements.slot5Id ?? '',
   ]);
+  const rankedApps = applyRankedSlots(apps, [
+    placements.appSlot1Id ?? '',
+    placements.appSlot2Id ?? '',
+    placements.appSlot3Id ?? '',
+    placements.appSlot4Id ?? '',
+    placements.appSlot5Id ?? '',
+  ]);
+
+  const byId = new Map<string, ShowcaseProject>();
+  for (const g of rankedGames) byId.set(g.id, g);
+  for (const a of rankedApps) byId.set(a.id, a);
+
+  const orderedIds = [...rankedGames.map((g) => g.id), ...rankedApps.map((a) => a.id)];
+  const ordered: ShowcaseProject[] = [];
+  for (const id of orderedIds) {
+    const entry = byId.get(id);
+    if (entry) ordered.push(entry);
+  }
+  return ordered;
 }

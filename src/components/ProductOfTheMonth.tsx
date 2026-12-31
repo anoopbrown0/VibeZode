@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { ShowcaseProject } from '../data/projects';
+import { applyRankedSlots } from '../lib/admin';
 import { getRankMeta, RankMedalBadge } from './RankMedal';
 import { SectionContainer } from './SectionLayout';
 
@@ -33,30 +34,21 @@ export function ProductOfTheMonth({
   const isAppsMode = sectionMode === 'App';
   const nominees = useMemo(() => {
     const withMedia = projects.filter((p) => Boolean(p.imageUrl));
-    const applyPins = (list: ShowcaseProject[], lookupPool: ShowcaseProject[] = list) => {
-      if (featuredIds.length === 0) return list;
-      const byId = new Map(lookupPool.map((p) => [p.id, p]));
-      const pinned: ShowcaseProject[] = [];
-      const seen = new Set<string>();
-      for (const id of featuredIds) {
-        const hit = byId.get(id);
-        if (hit && !seen.has(hit.id)) {
-          pinned.push(hit);
-          seen.add(hit.id);
-        }
-      }
-      return pinned.length > 0
-        ? [...pinned, ...list.filter((p) => !seen.has(p.id))]
-        : list;
-    };
+    const sortByPlays = (list: ShowcaseProject[]) =>
+      [...list].sort(
+        (a, b) =>
+          (b.plays ?? 0) - (a.plays ?? 0) ||
+          (b.likes ?? 0) - (a.likes ?? 0) ||
+          a.title.localeCompare(b.title)
+      );
     if (isAppsMode) {
-      const appMedia = withMedia.filter((p) => p.category === 'App' || p.category === 'Dashboard');
-      return applyPins(appMedia, appMedia).slice(0, 5);
+      const appMedia = sortByPlays(
+        withMedia.filter((p) => p.category === 'App' || p.category === 'Dashboard')
+      );
+      return applyRankedSlots(appMedia, featuredIds).slice(0, 5);
     }
-    const gameMedia = withMedia.filter((p) => p.category === 'Game');
-    const fromPromptShipped = gameMedia.filter((p) => p.source === 'promptshipped');
-    const source = fromPromptShipped.length >= 5 ? fromPromptShipped : gameMedia;
-    return applyPins(source, gameMedia).slice(0, 5);
+    const gameMedia = sortByPlays(withMedia.filter((p) => p.category === 'Game'));
+    return applyRankedSlots(gameMedia, featuredIds).slice(0, 5);
   }, [projects, isAppsMode, featuredIds]);
 
   if (nominees.length === 0) return null;

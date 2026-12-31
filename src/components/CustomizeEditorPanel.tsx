@@ -164,7 +164,7 @@ export function CustomizeEditorPanel({
       <div
         role="region"
         aria-label="Website customizer toolbar"
-        className="hidden md:flex fixed top-16 sm:top-[70px] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl border border-white/25 bg-[#061024] shadow-[0_20px_50px_-14px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.2)] px-3 py-2 text-white flex-wrap items-center justify-between gap-2"
+        className="hidden md:flex fixed top-16 sm:top-[70px] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl border border-white/25 bg-[#061024]/88 backdrop-blur-2xl shadow-[0_20px_50px_-14px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.3)] px-3 py-2 text-white flex-wrap items-center justify-between gap-2"
       >
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#38BDF8]/20 border border-[#7DD3FC]/40 text-[#BAE6FD] text-[11.5px] font-bold whitespace-nowrap">
@@ -298,7 +298,7 @@ export function CustomizeEditorPanel({
       {drawerOpen && (
         <aside
           aria-label="Customize website settings"
-          className="hidden md:flex fixed top-[128px] sm:top-[132px] left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-3 z-50 w-[calc(100vw-1.5rem)] sm:w-[320px] max-h-[calc(100dvh-215px)] flex-col rounded-2xl border border-white/22 bg-[#061024] text-white shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)] overflow-hidden"
+          className="hidden md:flex fixed top-[128px] sm:top-[132px] left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-3 z-50 w-[calc(100vw-1.5rem)] sm:w-[320px] max-h-[calc(100dvh-215px)] flex-col rounded-2xl border border-white/22 bg-[#061024]/92 backdrop-blur-2xl text-white shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)] overflow-hidden"
         >
           <div className="flex items-center justify-between px-3 py-2.5 border-b border-white/10 bg-white/[0.04]">
             <div className="flex items-center gap-1">

@@ -131,9 +131,6 @@ export function LeaderboardMountainBackdrop() {
     if (!ctx) return;
 
     const compiledIcons = buildCompiledIcons();
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let width = 1;
     let height = 1;
@@ -164,7 +161,7 @@ export function LeaderboardMountainBackdrop() {
       wrapHeight = rows * rowsStep;
     };
 
-    const drawFrame = (driftY: number, elapsedSec: number) => {
+    const drawStatic = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       ctx.lineCap = 'round';
@@ -174,16 +171,12 @@ export function LeaderboardMountainBackdrop() {
 
       for (let r = 0; r < rows; r++) {
         const baseY = r * rowsStep;
-        // Seamless upward scroll wrapping cleanly modulo total grid height
-        let y = ((baseY - driftY) % wrapHeight + wrapHeight) % wrapHeight - rowsStep * 0.5;
+        const y = ((baseY % wrapHeight) + wrapHeight) % wrapHeight - rowsStep * 0.5;
         if (y < -rowsStep || y > height + rowsStep) continue;
 
         const xOffset = r % 2 === 1 ? colsStep * 0.5 : 0;
-
-        // Smooth continuous upward fade-out (peak 10% opacity fading toward 0 as icons rise)
         const vNorm = Math.max(0, Math.min(1, y / height));
         const topFade = Math.pow(vNorm, 1.35);
-        // Gentle entry fade near the bottom edge so wrapped icons never pop in
         const bottomFade = Math.max(0, Math.min(1, (height + rowsStep * 0.4 - y) / (rowsStep * 2.2)));
         const verticalFade = topFade * bottomFade;
         if (verticalFade <= 0.015) continue;
@@ -195,13 +188,7 @@ export function LeaderboardMountainBackdrop() {
           const h = hash(c + 300, r + 120, seed);
           const icon = compiledIcons[h % compiledIcons.length];
           const pal = PALETTE[(h >>> 5) % PALETTE.length];
-
-          // Subtle per-icon pulse so the floating field feels organic while staying <= 10%
-          const phase = ((h >>> 9) % 628) / 100;
-          const pulse = prefersReducedMotion
-            ? 1
-            : 0.72 + 0.28 * Math.sin(elapsedSec * 1.15 + phase);
-          const alpha = 0.1 * verticalFade * pulse;
+          const alpha = 0.1 * verticalFade;
           if (alpha <= 0.002) continue;
 
           const rotateRad = ((((h >>> 13) % 11) - 5) * 1.8 * Math.PI) / 180;
@@ -219,20 +206,15 @@ export function LeaderboardMountainBackdrop() {
     };
 
     measure();
-    drawFrame(0, 0);
+    drawStatic();
 
-    let resizeTimer = 0;
     const ro = new ResizeObserver(() => {
-      window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => {
-        measure();
-        drawFrame(0, 0);
-      }, 150);
+      measure();
+      drawStatic();
     });
     ro.observe(container);
 
     return () => {
-      window.clearTimeout(resizeTimer);
       ro.disconnect();
     };
   }, []);
@@ -241,7 +223,7 @@ export function LeaderboardMountainBackdrop() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none select-none absolute inset-0 overflow-hidden"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden transition-opacity duration-75"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
     </div>

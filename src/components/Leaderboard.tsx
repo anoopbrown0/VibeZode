@@ -3,8 +3,6 @@ import {
   BarChart3,
   Box,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Crown,
   ExternalLink,
@@ -12,21 +10,15 @@ import {
   LayoutGrid,
   Play,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { ShowcaseProject } from '../data/projects';
 import { applyRankedSlots, type RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
-import { formatPromptWithReference, loadPromptText } from '../lib/promptStore';
 import { LeaderboardMountainBackdrop } from './LeaderboardMountainBackdrop';
 import { MagneticSparkStat } from './MagneticSparkStat';
 import { formatCompactCount } from './ProjectCard';
-import {
-  ProjectCardGrid,
-  SECTION_HEADING_CLASS,
-  SectionContainer,
-} from './SectionLayout';
+import { SectionContainer } from './SectionLayout';
 
 interface LeaderboardProps {
   projects: ShowcaseProject[];
@@ -51,8 +43,7 @@ interface LeaderboardProps {
   onAdminDelete?: (project: ShowcaseProject) => void;
 }
 
-const INITIAL_COUNT = 40;
-const LOAD_STEP = 40;
+const TOP_LIMIT = 20;
 
 function getPlayBarPercent(plays: number, maxPlays: number): number {
   if (plays <= 0 || maxPlays <= 0) return 0;
@@ -101,7 +92,6 @@ export function Leaderboard({
 }: LeaderboardProps) {
   const [boardMode, setBoardMode] = useState<'Game' | 'App'>('Game');
   const [searchQuery, setSearchQuery] = useState('');
-  const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
   const bannerRef = useRef<HTMLDivElement | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -131,20 +121,21 @@ export function Leaderboard({
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const rankedGames = useMemo(() => {
-    if (!normalizedQuery) return activeItems;
-
-    return activeItems.filter((g) => {
-      const haystack = [
-        g.title,
-        g.author,
-        g.genre ?? '',
-        g.model ?? '',
-        g.description ?? '',
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
+    const base = !normalizedQuery
+      ? activeItems
+      : activeItems.filter((g) => {
+          const haystack = [
+            g.title,
+            g.author,
+            g.genre ?? '',
+            g.model ?? '',
+            g.description ?? '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(normalizedQuery);
+        });
+    return base.slice(0, TOP_LIMIT);
   }, [activeItems, normalizedQuery]);
 
   const maxPlays = useMemo(
@@ -152,53 +143,20 @@ export function Leaderboard({
     [rankedGames]
   );
   const totalPlays = useMemo(
-    () => rankedGames.reduce((sum, g) => sum + (g.plays ?? 0), 0),
-    [rankedGames]
+    () => activeItems.reduce((sum, g) => sum + (g.plays ?? 0), 0),
+    [activeItems]
   );
 
   const isSearching = normalizedQuery.length > 0;
   const podiumGames = isSearching ? [] : rankedGames.slice(0, 3);
   const listGames = isSearching
-    ? rankedGames.slice(0, visibleCount)
-    : rankedGames.slice(3, visibleCount);
-  const remainingCount = Math.max(0, rankedGames.length - visibleCount);
-  const canCollapse = visibleCount > INITIAL_COUNT;
-
-  // Diverse fresh suggestions at the bottom (prefer distinct genres/segments & skip top 3 podium)
-  const suggestedGames = useMemo(() => {
-    const topIds = new Set(activeItems.slice(0, 3).map((g) => g.id));
-    const pool = activeItems.filter((g) => Boolean(g.imageUrl) && !topIds.has(g.id));
-    const picked: ShowcaseProject[] = [];
-    const seenGenres = new Set<string>();
-
-    for (const g of pool) {
-      const genre = (g.genre ?? 'Other').trim();
-      if (!seenGenres.has(genre)) {
-        seenGenres.add(genre);
-        picked.push(g);
-        if (picked.length === 8) return picked;
-      }
-    }
-
-    for (const g of pool) {
-      if (!picked.some((p) => p.id === g.id)) {
-        picked.push(g);
-        if (picked.length === 8) break;
-      }
-    }
-    return picked;
-  }, [activeItems]);
+    ? rankedGames.slice(0, TOP_LIMIT)
+    : rankedGames.slice(3, TOP_LIMIT);
 
   const handleCopyPrompt = async (e: React.MouseEvent, project: ShowcaseProject) => {
     e.stopPropagation();
     try {
-      const fullPrompt = await loadPromptText(project.id, project.prompt);
-      const formatted = formatPromptWithReference(fullPrompt || project.summary, {
-        title: project.title,
-        category: project.category,
-        websiteUrl: project.websiteUrl,
-      });
-      await navigator.clipboard.writeText(formatted);
+      await navigator.clipboard.writeText(project.prompt);
       setCopiedId(project.id);
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === project.id ? null : prev));
@@ -237,9 +195,9 @@ export function Leaderboard({
           style={containerStyle}
           className="relative z-10"
         >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 md:gap-5 lg:gap-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 lg:gap-6">
             {/* Left: Heading + Search Bar */}
-            <div className="w-full min-w-0 sm:flex-1 sm:max-w-[330px] md:max-w-[370px] lg:max-w-[540px]">
+            <div className="flex-1 min-w-0 max-w-[540px] w-full">
               <h1 className="flex items-center gap-3 font-display text-[2rem] sm:text-[2.65rem] font-extrabold tracking-[-0.035em] text-white leading-[1.08]">
                 <span className="inline-flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-[#F5C542]/[0.12] border border-[#F5C542]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
                   <BarChart3 className="w-5 h-5 sm:w-6 sm:h-6 text-[#F5C542]" />
@@ -280,7 +238,6 @@ export function Leaderboard({
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
-                    setVisibleCount(INITIAL_COUNT);
                   }}
                   placeholder={
                     isAppsMode
@@ -295,7 +252,6 @@ export function Leaderboard({
                     type="button"
                     onClick={() => {
                       setSearchQuery('');
-                      setVisibleCount(INITIAL_COUNT);
                     }}
                     aria-label="Clear leaderboard search"
                     className="p-1.5 mr-1 text-[#64748B] hover:text-[#0A0F1D]"
@@ -317,7 +273,7 @@ export function Leaderboard({
                 <div
                   role="tablist"
                   aria-label="Switch between Games and Apps"
-                  className="relative inline-grid grid-cols-2 items-center p-0.5 rounded-full bg-[#0E1E3B]/92 border border-white/[0.16] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] shrink-0"
+                  className="relative inline-grid grid-cols-2 items-center p-0.5 rounded-full bg-white/[0.09] border border-white/[0.16] backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] shrink-0"
                 >
                   <span
                     aria-hidden="true"
@@ -336,7 +292,6 @@ export function Leaderboard({
                         aria-selected={active}
                         onClick={() => {
                           setBoardMode(mode);
-                          setVisibleCount(INITIAL_COUNT);
                         }}
                         className={`relative z-10 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full text-[11.5px] font-bold transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C542]/70 ${
                           active ? 'text-[#1A1202]' : 'text-white/80 hover:text-white'
@@ -351,8 +306,8 @@ export function Leaderboard({
               </div>
             </div>
 
-            {/* Right: 3 stat tiles (tablet & desktop right side; hidden on mobile) */}
-            <div className="hidden sm:grid grid-cols-3 gap-2 lg:gap-3.5 shrink-0 sm:w-[290px] md:w-[348px] lg:w-auto lg:min-w-[495px]">
+            {/* Right: 3 floating stat tiles (tablet & desktop right side; hidden on mobile) */}
+            <div className="hidden sm:grid grid-cols-3 gap-2 md:gap-2.5 lg:gap-3.5 shrink-0 sm:w-[290px] md:w-[356px] lg:w-[495px]">
               <MagneticSparkStat
                 label="Total Plays"
                 value={formatCompactCount(totalPlays)}
@@ -362,7 +317,6 @@ export function Leaderboard({
                 floatClass="animate-stat-float"
                 containerRef={bannerRef}
                 attractStrength={24}
-                compact
               />
               <MagneticSparkStat
                 label="Total Games"
@@ -372,7 +326,6 @@ export function Leaderboard({
                 floatClass="animate-stat-float-delayed"
                 containerRef={bannerRef}
                 attractStrength={24}
-                compact
               />
               <MagneticSparkStat
                 label="Total Apps"
@@ -382,7 +335,6 @@ export function Leaderboard({
                 floatClass="animate-stat-float-slow"
                 containerRef={bannerRef}
                 attractStrength={24}
-                compact
               />
             </div>
           </div>
@@ -392,7 +344,7 @@ export function Leaderboard({
             <div
               role="tablist"
               aria-label="Switch between Games and Apps"
-              className="relative inline-grid grid-cols-2 items-center p-1 rounded-full bg-[#0E1E3B]/92 border border-white/[0.16] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] min-w-[244px]"
+              className="relative inline-grid grid-cols-2 items-center p-1 rounded-full bg-white/[0.08] border border-white/[0.16] backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] min-w-[244px]"
             >
               <span
                 aria-hidden="true"
@@ -412,7 +364,6 @@ export function Leaderboard({
                     aria-selected={active}
                     onClick={() => {
                       setBoardMode(mode);
-                      setVisibleCount(INITIAL_COUNT);
                     }}
                     className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-bold transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C542]/70 ${
                       active ? 'text-[#1A1202]' : 'text-white/80 hover:text-white'
@@ -467,7 +418,6 @@ export function Leaderboard({
               type="button"
               onClick={() => {
                 setSearchQuery('');
-                setVisibleCount(INITIAL_COUNT);
               }}
               className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#0284C7] dark:text-[#69C8FF] hover:underline"
             >
@@ -495,7 +445,6 @@ export function Leaderboard({
               type="button"
               onClick={() => {
                 setSearchQuery('');
-                setVisibleCount(INITIAL_COUNT);
               }}
               className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0A0F1D] dark:bg-white text-white dark:text-[#0A0F1D] text-[13px] font-semibold hover:opacity-90 transition-opacity"
             >
@@ -540,7 +489,6 @@ export function Leaderboard({
                           alt={game.imageAlt ?? game.title}
                           referrerPolicy="no-referrer"
                           loading="lazy"
-                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       )}
@@ -583,8 +531,7 @@ export function Leaderboard({
                           alt={game.imageAlt ?? game.title}
                           referrerPolicy="no-referrer"
                           loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
                         />
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#060911]/95 via-[#060911]/35 to-transparent" />
@@ -597,11 +544,11 @@ export function Leaderboard({
                             <span>1</span>
                           </span>
                         ) : rank === 2 ? (
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#0B1221]/82 border border-white/25 text-white text-[12px] font-extrabold tabular-nums">
+                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[12px] font-extrabold tabular-nums">
                             {rank}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-black/78 border border-white/18 text-white/90 text-[12px] font-extrabold tabular-nums">
+                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-black/65 backdrop-blur-md border border-white/18 text-white/90 text-[12px] font-extrabold tabular-nums">
                             {rank}
                           </span>
                         )}
@@ -609,12 +556,12 @@ export function Leaderboard({
 
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
                         {is3D && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#0B1221]/82 border border-white/20 text-white text-[10.5px] font-bold tracking-wide">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-white text-[10.5px] font-bold tracking-wide">
                             <Box className="w-3 h-3 shrink-0" strokeWidth={2.2} />
                             <span>3D</span>
                           </span>
                         )}
-                        <span className="px-2.5 py-1 rounded-full bg-black/78 text-[11px] font-semibold text-white/90 border border-white/15">
+                        <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-[11px] font-semibold text-white/90 border border-white/15">
                           {game.genre ?? game.category}
                         </span>
                       </div>
@@ -632,7 +579,7 @@ export function Leaderboard({
                             by {game.author}
                           </p>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/72 border border-white/18 text-white text-[12px] font-bold tabular-nums shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/18 text-white text-[12px] font-bold tabular-nums shrink-0">
                           <Play className="w-3 h-3 fill-white text-white" />
                           {(game.plays ?? 0).toLocaleString()}
                         </span>
@@ -723,8 +670,7 @@ export function Leaderboard({
                         alt={game.title}
                         referrerPolicy="no-referrer"
                         loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     )}
                   </div>
@@ -807,83 +753,6 @@ export function Leaderboard({
           </div>
         )}
 
-        {/* Bottom "Show more games" controls */}
-        {(remainingCount > 0 || canCollapse) && (
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            {remainingCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + LOAD_STEP)}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#090D16] dark:bg-white hover:bg-[#1E293B] dark:hover:bg-[#E0F2FE] text-white dark:text-[#050914] text-[13.5px] font-bold shadow-[0_10px_28px_-10px_rgba(2,10,34,0.45)] transition-all active:scale-95"
-              >
-                <span>
-                  Show more {isAppsMode ? 'apps' : 'games'} ({Math.min(LOAD_STEP, remainingCount)} of {remainingCount}{' '}
-                  left)
-                </span>
-                <ChevronDown className="w-4 h-4" />
-              </button>
-            )}
-
-            {canCollapse && (
-              <button
-                type="button"
-                onClick={() => {
-                  setVisibleCount(INITIAL_COUNT);
-                  document
-                    .getElementById('leaderboard-results')
-                    ?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] dark:bg-white/[0.07] dark:hover:bg-white/[0.14] border border-[#E2E8F0] dark:border-white/[0.15] text-[#0A0F1D] dark:text-white text-[13px] font-semibold transition-colors"
-              >
-                <ChevronUp className="w-4 h-4" />
-                <span>Show top {INITIAL_COUNT}</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Game Suggestions Section at the bottom (hidden during search) */}
-        {!isSearching && suggestedGames.length > 0 && (
-          <div className="mt-6 pt-6 border-t border-[#E2E8F0] dark:border-white/[0.08]">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#0284C7] dark:text-[#7DD3FC] mb-1">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{isAppsMode ? 'Keep exploring' : 'Keep playing'}</span>
-                </span>
-                <h2 className={SECTION_HEADING_CLASS}>
-                  {isAppsMode ? 'Suggested apps to try' : 'Suggested games to try'}
-                </h2>
-              </div>
-              <p className="text-[13px] text-[#64748B] dark:text-[#94A3B8]">
-                {isAppsMode
-                  ? 'Handpicked across different segments'
-                  : 'Handpicked across different genres'}
-              </p>
-            </div>
-
-            <ProjectCardGrid
-              projects={suggestedGames}
-              keyPrefix="sug"
-              savedIds={savedIds}
-              likedIds={likedIds}
-              currentUserUid={currentUserUid}
-              isSiteOwner={isSiteOwner}
-              cardScale={cardScale}
-              cardLayout={cardLayout}
-              cardDarkOverlay={cardDarkOverlay}
-              gridStyle={gridStyle}
-              onToggleSave={onToggleSave}
-              onToggleLike={onToggleLike}
-              onOpen={onOpenProject}
-              onUpdateImage={onUpdateImage}
-              getAdminRank={getAdminRank}
-              onAdminSetRank={onAdminSetRank}
-              onAdminEdit={onAdminEdit}
-              onAdminDelete={onAdminDelete}
-            />
-          </div>
-        )}
       </SectionContainer>
       </div>
     </section>

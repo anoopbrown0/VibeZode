@@ -217,7 +217,17 @@ export function AiToolsHeader({
     };
   }, []);
 
-  // Auto-rotation disabled so idle PCs stay at 0% CPU; users can swipe or click dots/arrows.
+  useEffect(() => {
+    if (count <= 1 || isPaused || isDragging) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const intervalId = window.setInterval(() => {
+      if (document.hidden) return;
+      goToIndex(safeIndex + 1);
+    }, 4200);
+
+    return () => window.clearInterval(intervalId);
+  }, [count, isPaused, isDragging, safeIndex, goToIndex]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('a, button, form, input, [role="tablist"]')) return;
@@ -338,7 +348,7 @@ export function AiToolsHeader({
               <button
                 type="button"
                 onClick={() => onOpenProject(currentProject)}
-                className="md:hidden mb-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#040D21]/90 border border-[#FBBF24]/45 text-[11px] font-semibold text-white/95 shadow-[0_4px_14px_-4px_rgba(251,191,36,0.28)] max-w-full"
+                className="md:hidden mb-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#040D21]/72 backdrop-blur-md border border-[#FBBF24]/45 text-[11px] font-semibold text-white/95 shadow-[0_4px_14px_-4px_rgba(251,191,36,0.28)] max-w-full"
               >
                 <span className="bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] bg-clip-text text-transparent font-extrabold shrink-0">
                   #{safeIndex + 1} Trending{isAppsMode ? ' App' : ''}
@@ -408,7 +418,7 @@ export function AiToolsHeader({
                     ? `translate3d(${(searchConfig?.offsetX ?? 0) + (bannerText?.offsets.search.x ?? 0)}px, ${(searchConfig?.offsetY ?? 0) + (bannerText?.offsets.search.y ?? 0)}px, 0)`
                     : undefined,
               }}
-              className={`mt-4 sm:mt-5 md:mt-3.5 lg:mt-5 relative flex items-center w-full max-w-[540px] h-[48px] md:h-[48px] lg:h-[52px] rounded-full bg-white shadow-[0_12px_34px_-10px_rgba(2,11,36,0.7)] pl-4 pr-1.5 ${
+              className={`mt-4 sm:mt-5 md:mt-3.5 lg:mt-5 relative flex items-center w-full max-w-[540px] h-[48px] md:h-[48px] lg:h-[52px] rounded-full bg-white/95 md:bg-white backdrop-blur-md md:backdrop-blur-none shadow-[0_12px_34px_-10px_rgba(2,11,36,0.7)] pl-4 pr-1.5 ${
                 customizeMode ? 'cursor-move ring-2 ring-dashed ring-[#7DD3FC]/80' : ''
               }`}
             >
@@ -530,7 +540,7 @@ export function AiToolsHeader({
                   <button
                     type="button"
                     onClick={() => onOpenProject(currentProject)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0B1730]/85 border border-white/15 text-[11px] font-semibold text-white/95 tabular-nums shrink-0"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/12 backdrop-blur-sm border border-white/15 text-[11px] font-semibold text-white/95 tabular-nums shrink-0"
                   >
                     <Play className="w-2.5 h-2.5 fill-white text-white" />
                     <span>{currentProject.plays.toLocaleString()}</span>
@@ -688,7 +698,7 @@ export function AiToolsHeader({
                       {safeIndex < 3 ? (
                         <RankMedalBadge rank={safeIndex + 1} size="pill" />
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#040D21]/92 border border-[#60B4FF]/40 text-white text-[12.5px] font-extrabold tabular-nums shadow-md">
+                        <span className="inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-[#040D21]/82 backdrop-blur-md border border-[#60B4FF]/40 text-white text-[12.5px] font-extrabold tabular-nums shadow-md">
                           <span>#{safeIndex + 1}</span>
                           <span className="text-[10.5px] font-bold uppercase tracking-wide text-[#93C5FD]">
                             Trending
@@ -703,7 +713,7 @@ export function AiToolsHeader({
                       className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#040D21]/90 via-[#040D21]/45 to-transparent"
                     />
                     <div className="absolute bottom-3 inset-x-3 sm:inset-x-3.5 z-10 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#040D21]/90 border border-white/15 text-[11px] sm:text-[11.5px] font-medium text-white/90 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#040D21]/72 backdrop-blur-md border border-white/15 text-[11px] sm:text-[11.5px] font-medium text-white/90 whitespace-nowrap">
                         <span className="text-[#69C8FF] font-semibold">
                           #{safeIndex + 1} Trending{isAppsMode ? ' App' : ''}
                         </span>

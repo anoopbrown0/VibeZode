@@ -143,7 +143,19 @@ export function ShowcaseSection({
     setActiveAppIndex((prev) => prev % spotlightItems.length);
   }, [spotlightItems.length]);
 
-  // Spotlight auto-rotation disabled to keep idle CPU near zero; users can cycle manually.
+  useEffect(() => {
+    if (spotlightItems.length <= 1 || isAppsPaused) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActiveAppIndex((prev) => (prev + 1) % spotlightItems.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [spotlightItems.length, isAppsPaused]);
 
   const activeSpotlight = spotlightItems[activeAppIndex] ?? spotlightItems[0] ?? null;
   const activeSpotlightPosition = useSmartObjectPosition(activeSpotlight?.imageUrl);
@@ -241,7 +253,7 @@ export function ShowcaseSection({
       style={containerStyle}
       className="scroll-mt-16"
     >
-      {/* Dark-themed Showcase hero banner with fixed 5% opacity code background */}
+      {/* Dark-themed Showcase hero banner with slow-scrolling 10% opacity code background */}
       <div
         ref={bannerRef}
         className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-white/[0.12] bg-gradient-to-br from-[#040D21] via-[#071636] to-[#040914] shadow-[0_22px_52px_-22px_rgba(2,8,24,0.85)] mb-4 md:mb-6"
@@ -249,11 +261,11 @@ export function ShowcaseSection({
         <DeveloperLaptopScene className="absolute inset-0 z-0" />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_52%_75%_at_72%_48%,rgba(56,189,248,0.10),transparent_68%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_52%_75%_at_72%_48%,rgba(56,189,248,0.16),transparent_68%)]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#7DD3FC]/35 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#7DD3FC]/55 to-transparent"
         />
 
         <div className="relative z-10 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-center gap-5 lg:gap-8 px-4 sm:px-7 lg:px-9 py-6 sm:py-8 lg:py-9">
@@ -291,7 +303,7 @@ export function ShowcaseSection({
                         setToolFilter((prev) => (prev === tool.id ? null : tool.id));
                         setVisibleCount(INITIAL_SHOWCASE_COUNT);
                       }}
-                      className={`inline-flex items-center justify-center gap-[3px] min-[390px]:gap-1 sm:gap-1.5 px-1 min-[390px]:px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] min-[390px]:text-[11px] sm:text-[13px] font-semibold border transition-colors whitespace-nowrap min-w-0 sm:shrink-0 ${
+                      className={`inline-flex items-center justify-center gap-[3px] min-[390px]:gap-1 sm:gap-1.5 px-1 min-[390px]:px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] min-[390px]:text-[11px] sm:text-[13px] font-semibold border transition-all whitespace-nowrap min-w-0 sm:shrink-0 backdrop-blur-md ${
                         active
                           ? brandBadgeClass
                           : 'bg-white/[0.1] text-[#E2E8F0] border-white/[0.2] hover:bg-white/[0.18] hover:border-white/35'
@@ -441,7 +453,7 @@ export function ShowcaseSection({
                           className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                         />
                       )}
-                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#090D16]/90 border border-white/15 text-[11px] font-bold text-white">
+                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#090D16]/78 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white">
                         {activeSpotlight.category === 'Game' ? (
                           <Gamepad2 className="w-3 h-3 text-[#FDE68A]" />
                         ) : (

@@ -38,7 +38,6 @@ import {
   type SiteDesignConfig,
 } from '../lib/designConfig';
 import { processCoverImageFile } from '../lib/imageUpload';
-import { loadPromptText } from '../lib/promptStore';
 import {
   resolveCoverFromMedia,
   sanitizeMediaList,
@@ -221,14 +220,7 @@ export function AdminPanelModal({
     setEditGenre(ov?.genre ?? editingTarget.genre ?? '');
     setEditAuthor(ov?.authorName ?? editingTarget.author);
     setEditSummary(ov?.summary ?? editingTarget.summary);
-    const initialPrompt = ov?.prompt ?? editingTarget.prompt;
-    setEditPrompt(initialPrompt);
-    let active = true;
-    if (!initialPrompt.trim()) {
-      void loadPromptText(editingTarget.id, initialPrompt).then((text) => {
-        if (active && text) setEditPrompt(text);
-      });
-    }
+    setEditPrompt(ov?.prompt ?? editingTarget.prompt);
     setEditWebsiteUrl(ov?.websiteUrl ?? editingTarget.websiteUrl ?? '');
     const coverData =
       ov?.coverImageData ??
@@ -254,9 +246,6 @@ export function AdminPanelModal({
       setEditMedia([]);
     }
     setEditHidden(Boolean(ov?.hidden));
-    return () => {
-      active = false;
-    };
   }, [editingTarget, overrides]);
 
   const filteredForFeatured = useMemo(() => {
@@ -473,7 +462,7 @@ export function AdminPanelModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/82"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="owner-admin-title"

@@ -75,7 +75,6 @@ interface RawVibeModeApp {
   websiteUrl: string;
   description: string;
   prompt: string;
-  promptWords?: number;
   styles?: string[];
   industry?: string;
 }
@@ -98,7 +97,6 @@ interface RawVibeGamerGame {
   websiteUrl: string;
   description: string;
   prompt: string;
-  promptWords?: number;
   tags?: string[];
 }
 
@@ -115,7 +113,6 @@ interface RawImportedGame {
   websiteUrl: string;
   description: string;
   prompt: string;
-  promptWords?: number;
 }
 
 interface RawPromptShippedGame {
@@ -131,7 +128,6 @@ interface RawPromptShippedGame {
   websiteUrl: string;
   description: string;
   prompt: string;
-  promptWords?: number;
 }
 
 interface RawIndianGame {
@@ -147,7 +143,6 @@ interface RawIndianGame {
   websiteUrl: string;
   description: string;
   prompt: string;
-  promptWords?: number;
 }
 
 interface RawMarvelGame {
@@ -163,7 +158,6 @@ interface RawMarvelGame {
   websiteUrl?: string;
   description: string;
   prompt: string;
-  promptWords?: number;
 }
 
 const MARVEL_BANNER_MAP: Record<string, string> = {
@@ -239,7 +233,6 @@ function isPlayableQualityGame(game: {
   description: string;
   genre: string;
   prompt: string;
-  promptWords?: number;
   imageUrl: string;
   websiteUrl: string;
 }): boolean {
@@ -252,7 +245,7 @@ function isPlayableQualityGame(game: {
     return false;
   }
   if ((game.description || '').trim().length < 40) return false;
-  if ((game.promptWords ?? 0) < 5 && (game.prompt || '').trim().length < 25) return false;
+  if ((game.prompt || '').trim().length < 25) return false;
   return !isLowGraphicGame(game.title, game.description, game.genre);
 }
 
@@ -301,7 +294,7 @@ const VIBEMODE_APPS: ShowcaseProject[] = (vibemodeAppsRaw as RawVibeModeApp[])
       summary,
       description: item.description,
       prompt: item.prompt,
-      promptWords: item.promptWords ?? countPromptWords(item.prompt),
+      promptWords: countPromptWords(item.prompt),
       year,
       released: formatAddedDate(item.added),
       author: item.author,
@@ -353,7 +346,7 @@ const VIBEGAMER_MULTIPLAYER_GAMES: ShowcaseProject[] = (
       summary,
       description: game.description,
       prompt: game.prompt,
-      promptWords: game.promptWords ?? countPromptWords(game.prompt),
+      promptWords: countPromptWords(game.prompt),
       year,
       released: formatAddedDate(game.added),
       author: game.author,
@@ -393,7 +386,7 @@ const IMPORTED_GAMES: ShowcaseProject[] = (importedGamesRaw as RawImportedGame[]
       summary,
       description: game.description,
       prompt: game.prompt,
-      promptWords: game.promptWords ?? countPromptWords(game.prompt),
+      promptWords: countPromptWords(game.prompt),
       year,
       released: formatAddedDate(game.added),
       author: game.author,
@@ -436,7 +429,7 @@ const PROMPTSHIPPED_GAMES: ShowcaseProject[] = (promptshippedGamesRaw as RawProm
       summary,
       description: game.description,
       prompt: game.prompt,
-      promptWords: game.promptWords ?? countPromptWords(game.prompt),
+      promptWords: countPromptWords(game.prompt),
       year,
       released: formatAddedDate(game.added),
       author: game.author,
@@ -517,7 +510,7 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
     title: 'Small Magic',
     category: 'Game',
     genre: 'Action',
-    plays: 2354507,
+    plays: 308420,
     likes: 3043,
     isNew: true,
     summary:
@@ -531,7 +524,7 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
     released: 'December 2026',
     author: '@blendi',
     highlights: [
-      'Most played game on patch.gg with 2.35M+ plays and 1.27M+ views',
+      'Top-played game with 308K+ recorded plays',
       'Fifteen spells across sandbox exploration, boss battle, and 1–4 player duels',
       'Painted-meadow 3D visuals runnable directly in the browser',
     ],
@@ -586,7 +579,7 @@ const INDIAN_GAMES: ShowcaseProject[] = (indianGamesRaw as RawIndianGame[]).map(
     summary,
     description: game.description,
     prompt: game.prompt,
-    promptWords: game.promptWords ?? countPromptWords(game.prompt),
+    promptWords: countPromptWords(game.prompt),
     year,
     released: formatAddedDate(game.added),
     author: game.author,
@@ -630,7 +623,7 @@ const MARVEL_GAMES: ShowcaseProject[] = (marvelGamesRaw as RawMarvelGame[]).map(
     summary,
     description: game.description,
     prompt: game.prompt,
-    promptWords: game.promptWords ?? countPromptWords(game.prompt),
+    promptWords: countPromptWords(game.prompt),
     year,
     released: formatAddedDate(game.added),
     author: game.author,
@@ -692,14 +685,6 @@ export const INITIAL_PROJECTS: ShowcaseProject[] = RAW_INITIAL_PROJECTS.filter((
       ...(EXISTING_MARVEL_GAME_IDS.has(project.id) ? ['Marvel'] : []),
     ])
   );
-  if (!project.prompt && project.promptWords > 0) {
-    return {
-      ...project,
-      index: String(idx + 1).padStart(2, '0'),
-      ...(mergedTags.length > 0 ? { tags: mergedTags } : {}),
-      promptSource: 'creator' as PromptSource,
-    };
-  }
   const audited = auditProjectPrompt({
     id: project.id,
     title: project.title,

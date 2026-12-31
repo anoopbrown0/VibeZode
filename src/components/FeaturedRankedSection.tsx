@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ShowcaseProject } from '../data/projects';
-import type { RankingSlot } from '../lib/admin';
+import { applyRankedSlots, type RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { ProjectCardGrid, SectionContainer } from './SectionLayout';
@@ -80,28 +80,11 @@ export function FeaturedRankedSection({
 
   const pool = useMemo(() => {
     const withImages = projects.filter((p) => Boolean(p.imageUrl));
-    const applyPins = (list: ShowcaseProject[], pinIds: string[]) => {
-      if (pinIds.length === 0) return list;
-      const byId = new Map(list.map((p) => [p.id, p]));
-      const pinned: ShowcaseProject[] = [];
-      const seen = new Set<string>();
-      for (const id of pinIds) {
-        const hit = byId.get(id);
-        if (hit && !seen.has(hit.id)) {
-          pinned.push(hit);
-          seen.add(hit.id);
-        }
-      }
-      return pinned.length > 0
-        ? [...pinned, ...list.filter((p) => !seen.has(p.id))]
-        : list;
-    };
-
     const gPins = gameFeaturedIds.length > 0 ? gameFeaturedIds : featuredIds;
     const aPins = appFeaturedIds.length > 0 ? appFeaturedIds : featuredIds;
 
     if (activeTab === 'games') {
-      return applyPins(
+      return applyRankedSlots(
         [...withImages]
           .filter((p) => p.category === 'Game')
           .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || a.title.localeCompare(b.title)),
@@ -110,7 +93,7 @@ export function FeaturedRankedSection({
     }
 
     if (activeTab === 'apps') {
-      return applyPins(
+      return applyRankedSlots(
         [...withImages]
           .filter((p) => p.category === 'App')
           .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || a.title.localeCompare(b.title)),
@@ -119,7 +102,7 @@ export function FeaturedRankedSection({
     }
 
     if (activeTab === 'websites') {
-      return applyPins(
+      return applyRankedSlots(
         [...withImages]
           .filter((p) => p.category === 'Dashboard' || p.category === 'App')
           .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || a.title.localeCompare(b.title)),
@@ -127,7 +110,7 @@ export function FeaturedRankedSection({
       ).slice(0, 12);
     }
 
-    return applyPins(
+    return applyRankedSlots(
       [...withImages].sort(
         (a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.featured ? 1 : 0) - (a.featured ? 1 : 0)
       ),

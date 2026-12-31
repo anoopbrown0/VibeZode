@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bookmark,
@@ -16,7 +16,7 @@ import type { ShowcaseProject } from '../data/projects';
 import type { RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
 import { processCoverImageFile } from '../lib/imageUpload';
-import { getCachedImageFocus, setCachedImageFocus } from '../lib/imageFocus';
+import { useSmartObjectPosition } from '../lib/imageFocus';
 import { ToolEmblem, resolveAiToolsFromModel } from './AiToolEmblem';
 import { ProceduralVisual } from './ProceduralVisual';
 
@@ -48,7 +48,7 @@ export function formatCompactCount(value: number): string {
   return value.toLocaleString();
 }
 
-export const ProjectCard = memo(function ProjectCard({
+export function ProjectCard({
   project,
   isSaved,
   isLiked = false,
@@ -73,9 +73,6 @@ export const ProjectCard = memo(function ProjectCard({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [objectPosition, setObjectPosition] = useState<string>(
-    () => getCachedImageFocus(project.imageUrl) ?? '50% 50%'
-  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -86,7 +83,6 @@ export const ProjectCard = memo(function ProjectCard({
   useEffect(() => {
     setImgFailed(false);
     setUploadError('');
-    setObjectPosition(getCachedImageFocus(project.imageUrl) ?? '50% 50%');
   }, [project.imageUrl]);
 
   useEffect(() => {
@@ -155,6 +151,7 @@ export const ProjectCard = memo(function ProjectCard({
   };
 
   const isGame = project.category === 'Game';
+  const isPlayable = !isGame || Boolean(project.websiteUrl?.trim()) || Boolean(project.demoKey);
   const actionLabel = isGame ? 'Play' : 'Open App';
   const totalLikes =
     typeof likeCount === 'number'
@@ -165,13 +162,14 @@ export const ProjectCard = memo(function ProjectCard({
 
   const isFullBleed = cardLayout === 'full-bleed';
   const useDarkContent = isFullBleed || cardDarkOverlay;
+  const smartObjectPosition = useSmartObjectPosition(project.imageUrl);
 
   return (
     <article
       onClick={() => onOpen(project)}
       style={cardScale !== 1 ? { transformOrigin: 'top center', fontSize: `${Math.round(cardScale * 100)}%` } : undefined}
-      className={`@container group relative h-full cursor-pointer flex flex-col min-w-0 rounded-xl sm:rounded-2xl border overflow-visible transition-colors duration-150 ${
-        menuOpen ? 'z-50' : ''
+      className={`@container group relative h-full cursor-pointer flex flex-col min-w-0 rounded-xl sm:rounded-2xl border overflow-visible transition-all duration-200 ${
+        menuOpen ? 'z-50' : 'hover:-translate-y-0.5'
       } ${
         isFullBleed
           ? 'aspect-[16/10] bg-[#070D1A] border-white/[0.14] shadow-[0_6px_22px_-12px_rgba(2,6,23,0.45)] hover:shadow-[0_18px_36px_-14px_rgba(2,6,23,0.75)] hover:border-white/[0.3]'
@@ -193,20 +191,15 @@ export const ProjectCard = memo(function ProjectCard({
             alt={project.imageAlt ?? project.title}
             referrerPolicy="no-referrer"
             loading="lazy"
-            decoding="async"
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              if (project.imageUrl && img.naturalWidth > 0 && img.naturalHeight > img.naturalWidth * 1.05) {
-                setCachedImageFocus(project.imageUrl, '50% 0%');
-                setObjectPosition('50% 0%');
-              }
-            }}
             onError={() => setImgFailed(true)}
-            style={{ objectPosition }}
-            className="w-full h-full object-cover"
+            style={{ objectPosition: smartObjectPosition }}
+            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
           />
         ) : (
-          <ProceduralVisual variant={project.proceduralVariant ?? 'monolith-grid'} />
+          <ProceduralVisual
+            variant={project.proceduralVariant ?? 'monolith-grid'}
+            className="transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+          />
         )}
 
         {/* Full-bleed gradient scrim so overlaid title and action icons stay razor-sharp */}
@@ -221,7 +214,7 @@ export const ProjectCard = memo(function ProjectCard({
           />
         )}
 
-        {/* Subtle desktop hover scrim + prominent centered Play / Open App button */}
+        {/* Subtle desktop hover scrim + prominent centered Play / Open App / Coming soon pill */}
         <div
           aria-hidden="true"
           className="hidden lg:block pointer-events-none absolute inset-0 bg-[#040917]/42 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200"
@@ -231,14 +224,18 @@ export const ProjectCard = memo(function ProjectCard({
             isFullBleed ? 'pb-8' : ''
           }`}
         >
-          {project.websiteUrl ? (
+          {!isPlayable ? (
+            <span className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#090D16]/88 border border-white/25 text-[#FDE68A] text-[12.5px] font-bold shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75)] backdrop-blur-md whitespace-nowrap">
+              Coming soon
+            </span>
+          ) : project.websiteUrl ? (
             <a
               href={project.websiteUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
               aria-label={`${actionLabel} ${project.title}`}
-              className={`pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-bold shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75)] whitespace-nowrap ${
+              className={`pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-bold shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75)] backdrop-blur-md transition-transform active:scale-95 hover:scale-105 whitespace-nowrap ${
                 isGame
                   ? 'bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] text-[#110C02]'
                   : 'bg-white text-[#090D16] hover:bg-[#E0F2FE]'
@@ -259,7 +256,7 @@ export const ProjectCard = memo(function ProjectCard({
                 onOpen(project);
               }}
               aria-label={`${actionLabel} ${project.title}`}
-              className={`pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-bold shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75)] whitespace-nowrap ${
+              className={`pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-bold shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75)] backdrop-blur-md transition-transform active:scale-95 hover:scale-105 whitespace-nowrap ${
                 isGame
                   ? 'bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] text-[#110C02]'
                   : 'bg-white text-[#090D16] hover:bg-[#E0F2FE]'
@@ -275,15 +272,30 @@ export const ProjectCard = memo(function ProjectCard({
           )}
         </div>
 
+        {/* Always-visible Coming soon badge on unplayable games */}
+        {!isPlayable && (
+          <span
+            className={`pointer-events-none absolute z-10 inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md sm:rounded-full bg-[#090D16]/85 backdrop-blur-md border border-[#FDE68A]/35 text-[#FDE68A] text-[10px] sm:text-[10.5px] font-bold tracking-wide shadow-[0_4px_14px_rgba(0,0,0,0.5)] whitespace-nowrap ${
+              isFullBleed
+                ? mediaCount > 1
+                  ? 'top-2 left-12'
+                  : 'top-2 left-2'
+                : 'bottom-2 left-2'
+            }`}
+          >
+            Coming soon
+          </span>
+        )}
+
         {/* Media gallery count pill */}
         {mediaCount > 1 && !isFullBleed && (
-          <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/78 text-white text-[10px] font-semibold border border-white/15 tabular-nums">
+          <span className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold border border-white/15 tabular-nums">
             <Images className="w-2.5 h-2.5" />
             {mediaCount}
           </span>
         )}
         {mediaCount > 1 && isFullBleed && (
-          <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-semibold border border-white/15 tabular-nums">
+          <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/55 backdrop-blur-md text-white text-[10px] font-semibold border border-white/15 tabular-nums">
             <Images className="w-2.5 h-2.5" />
             {mediaCount}
           </span>
@@ -319,7 +331,7 @@ export const ProjectCard = memo(function ProjectCard({
                 <span
                   key={tool.id}
                   title={tool.name}
-                  className={`inline-flex items-center justify-center w-6 h-6 rounded-md border shadow-[0_2px_8px_rgba(0,0,0,0.35)] ${borderAccent}`}
+                  className={`inline-flex items-center justify-center w-6 h-6 rounded-md backdrop-blur-md border shadow-[0_2px_8px_rgba(0,0,0,0.35)] ${borderAccent}`}
                 >
                   <ToolEmblem
                     id={tool.id}
@@ -350,7 +362,7 @@ export const ProjectCard = memo(function ProjectCard({
                 e.stopPropagation();
                 fileInputRef.current?.click();
               }}
-              className={`absolute top-2 z-10 w-7 h-7 rounded-lg flex items-center justify-center bg-black/72 hover:bg-black/90 text-white transition-colors disabled:opacity-50 ${
+              className={`absolute top-2 z-10 w-7 h-7 rounded-lg flex items-center justify-center bg-black/45 hover:bg-black/70 text-white backdrop-blur-md transition-colors disabled:opacity-50 ${
                 mediaCount > 1 && isFullBleed ? 'left-11' : 'left-2'
               }`}
             >
@@ -370,10 +382,10 @@ export const ProjectCard = memo(function ProjectCard({
           }}
           aria-label={isSaved ? `Remove ${project.title} from saved` : `Save ${project.title}`}
           aria-pressed={isSaved}
-          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-colors ${
+          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center backdrop-blur-md transition-colors ${
             isSaved
-              ? 'bg-[#090D16]/92 text-[#FBBF24] border border-[#FBBF24]/40'
-              : 'bg-black/62 hover:bg-black/85 text-white border border-white/15'
+              ? 'bg-[#090D16]/88 text-[#FBBF24] border border-[#FBBF24]/40'
+              : 'bg-black/35 hover:bg-black/60 text-white border border-white/15'
           }`}
         >
           <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
@@ -390,7 +402,7 @@ export const ProjectCard = memo(function ProjectCard({
                 e.stopPropagation();
                 setMenuOpen((prev) => !prev);
               }}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center bg-black/78 hover:bg-black/95 text-white border border-white/25 transition-colors"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center bg-black/60 hover:bg-black/85 active:scale-95 text-white border border-white/25 backdrop-blur-md transition-all"
             >
               <MoreVertical className="w-3.5 h-3.5" />
             </button>
@@ -411,7 +423,7 @@ export const ProjectCard = memo(function ProjectCard({
               bottom: dropdownPos.openUp ? `${window.innerHeight - dropdownPos.top}px` : undefined,
             }}
             onClick={(e) => e.stopPropagation()}
-            className="hidden md:block z-[80] w-44 rounded-xl bg-[#0B1221] border border-white/18 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.9)] py-1.5 text-[12.5px] font-medium text-white"
+            className="hidden md:block z-[80] w-44 rounded-xl bg-[#0B1221]/98 backdrop-blur-xl border border-white/18 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.9)] py-1.5 text-[12.5px] font-medium text-white"
           >
             {onAdminSetRank && (
               <>
@@ -481,7 +493,7 @@ export const ProjectCard = memo(function ProjectCard({
       {isSiteOwner && menuOpen && typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="md:hidden fixed inset-0 z-[80] flex items-end justify-center bg-black/78 p-3"
+            className="md:hidden fixed inset-0 z-[80] flex items-end justify-center bg-black/65 backdrop-blur-sm p-3"
             role="dialog"
             aria-modal="true"
             aria-label={`Manage ${project.title}`}
@@ -649,4 +661,4 @@ export const ProjectCard = memo(function ProjectCard({
       </div>
     </article>
   );
-});
+}
