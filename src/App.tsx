@@ -98,7 +98,6 @@ import { AiToolsHeader, FEATURED_AI_TOOLS, ToolEmblem } from './components/AiToo
 import { ProductOfTheMonth } from './components/ProductOfTheMonth';
 import { FeaturedRankedSection } from './components/FeaturedRankedSection';
 import { TiltShowcaseCard } from './components/TiltShowcaseCard';
-import showcaseSpotlightIllustration from './assets/images/showcase_spotlight_illustration_1798745984463.jpg';
 import type { SubmitProjectPayload } from './components/SubmitPromptModal';
 
 const Leaderboard = lazy(() =>
@@ -2090,104 +2089,114 @@ export default function App() {
           style={containerStyleOverride}
           className={SECTION_CONTAINER_CLASS}
         >
-          {/* Showcase view: Compact dark navy gradient banner with vector character spotlight illustration */}
+          {/* Showcase view: Clean dark blue & golden gradient Submit & Showcase banner */}
           {activeView === 'showcase' && (
-            <div className="pb-6 mb-6 border-b border-[#E2E8F0] dark:border-white/[0.08]">
-              <div className="relative mx-auto max-w-[960px] overflow-hidden rounded-3xl border border-[#F59E0B]/25 bg-gradient-to-br from-[#060E20] via-[#0B1835] to-[#111D33] text-white shadow-[0_22px_54px_-24px_rgba(6,14,32,0.65)]">
-                {/* Subtle golden top hairline */}
+            <div className="pb-8 mb-7 border-b border-[#E2E8F0] dark:border-white/[0.08]">
+              <div className="relative overflow-hidden rounded-3xl border border-[#F59E0B]/30 bg-gradient-to-br from-[#060E24] via-[#0A193A] to-[#1E170A] text-white shadow-[0_24px_60px_-24px_rgba(6,14,36,0.68),0_0_36px_-20px_rgba(245,158,11,0.28)]">
+                {/* Top golden hairline sheen */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FCD34D]/55 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FCD34D]/75 to-transparent"
                 />
-                {/* Minimal soft ambient warmth */}
+                {/* Soft ambient blue & gold lighting */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -bottom-24 right-1/4 w-64 h-64 rounded-full bg-[#F59E0B]/[0.09] blur-3xl"
+                  className="pointer-events-none absolute -top-28 -left-24 w-80 h-80 rounded-full bg-[#1D4ED8]/18 blur-3xl"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-28 right-1/4 w-80 h-80 rounded-full bg-[#F59E0B]/16 blur-3xl"
                 />
 
-                <div className="relative z-10 p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 lg:gap-7 items-center">
-                  {/* Left: Clean copy & single golden Reserve Slot — $19 CTA */}
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#FCD34D]">
+                <div className="relative z-10 p-6 sm:p-9 lg:p-11 grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(310px,0.85fr)] gap-8 lg:gap-10 items-center">
+                  {/* Left: Clean copy & golden Reserve Slot CTA */}
+                  <div className="max-w-[520px]">
+                    <p className="text-[11.5px] font-bold uppercase tracking-[0.16em] text-[#FCD34D]">
                       Featured Spotlight
                     </p>
 
-                    <h2 className="mt-2 font-display text-[1.75rem] sm:text-[2.15rem] lg:text-[2.35rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-white text-balance">
+                    <h2 className="mt-2.5 font-display text-[1.95rem] sm:text-[2.45rem] lg:text-[2.75rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-white text-balance">
                       Submit &amp; Showcase{' '}
                       <span className="bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] bg-clip-text text-transparent">
                         Your Product
                       </span>
                     </h2>
 
-                    <p className="mt-3 text-[14.5px] sm:text-[15px] leading-[1.58] text-white/78 max-w-[490px]">
+                    <p className="mt-4 text-[15px] sm:text-[16px] leading-[1.6] text-white/80">
                       Put your game, app, or dashboard in front of builders and players who discover, play, and bookmark builds straight from the feed — complete with the prompt behind it.
                     </p>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-medium text-white/72">
+                    <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-white/75">
                       <span>01. Send email</span>
-                      <span aria-hidden="true" className="text-[#FBBF24]/60">·</span>
+                      <span aria-hidden="true" className="text-[#FBBF24]/70">·</span>
                       <span>02. Quick review</span>
-                      <span aria-hidden="true" className="text-[#FBBF24]/60">·</span>
+                      <span aria-hidden="true" className="text-[#FBBF24]/70">·</span>
                       <span>03. Live for 30 days</span>
                     </div>
 
-                    <div className="mt-5 flex flex-wrap items-center gap-3.5">
+                    <div className="mt-7 flex flex-wrap items-center gap-4">
                       <button
                         type="button"
                         onClick={() => {
                           setShowcaseEmailCopied(false);
                           setShowcaseEmailOpen(true);
                         }}
-                        className="group inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-full bg-gradient-to-r from-[#FDE68A] via-[#F59E0B] to-[#D97706] hover:from-[#FEF08A] hover:via-[#FBBF24] hover:to-[#F59E0B] text-[#090D16] text-[13.5px] font-extrabold transition-all duration-200 active:scale-[0.98] shadow-[0_10px_26px_-10px_rgba(245,158,11,0.5),inset_0_1px_0.5px_rgba(255,255,255,0.6)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#081226] cursor-pointer whitespace-nowrap"
+                        className="group inline-flex items-center justify-center gap-2.5 px-6 sm:px-7 py-3.5 rounded-full bg-gradient-to-r from-[#FDE68A] via-[#F59E0B] to-[#D97706] hover:from-[#FEF08A] hover:via-[#FBBF24] hover:to-[#F59E0B] text-[#090D16] text-[14px] font-extrabold transition-all duration-200 active:scale-[0.98] shadow-[0_12px_30px_-8px_rgba(245,158,11,0.55),inset_0_1px_0.5px_rgba(255,255,255,0.65)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07112B] cursor-pointer whitespace-nowrap"
                       >
                         <Mail className="w-4 h-4 shrink-0 text-[#090D16]" />
                         <span>Reserve Slot — $19</span>
                         <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                       </button>
-                      <span className="text-[12px] font-medium text-white/65">
+                      <span className="text-[12.5px] font-medium text-[#FDE68A]/80">
                         One-time · No renewal
                       </span>
                     </div>
                   </div>
 
-                  {/* Right: Compact vector illustration card */}
-                  <div className="w-full max-w-[320px] mx-auto lg:mx-0">
-                    <TiltShowcaseCard className="w-full rounded-[20px] border border-white/[0.1] bg-[#0B1835]/90 p-3.5 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
+                  {/* Right: Clean interactive 3D tilt Feature Slot card */}
+                  <div className="flex justify-center lg:justify-end">
+                    <TiltShowcaseCard className="w-full max-w-[336px] rounded-[24px] border border-[#F59E0B]/30 bg-gradient-to-b from-[#0E1B36]/95 to-[#091224]/98 p-5 sm:p-6 shadow-[0_24px_55px_-20px_rgba(0,0,0,0.65),inset_0_1px_0.5px_rgba(253,230,138,0.22)]">
                       <div className="flex flex-col">
-                        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
-                          <span className="text-[12.5px] font-bold text-white tracking-[-0.01em]">
+                        <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.08]">
+                          <span className="text-[13.5px] font-bold text-white tracking-[-0.01em]">
                             Feature Slot
                           </span>
-                          <span className="text-[11.5px] font-semibold text-[#FCD34D]">
+                          <span className="text-[12px] font-bold text-[#FCD34D]">
                             30 Days
                           </span>
                         </div>
 
-                        <div className="mt-2.5 overflow-hidden rounded-xl border border-white/[0.06] bg-[#0B1835]">
-                          <img
-                            src={showcaseSpotlightIllustration}
-                            alt="Flat vector illustration of a creator spotlighting a featured golden product card"
-                            className="w-full aspect-[4/3] object-cover block"
-                            loading="eager"
-                          />
+                        <div className="mt-4 rounded-2xl border border-[#F59E0B]/25 bg-gradient-to-br from-[#F59E0B]/18 via-[#F59E0B]/10 to-transparent p-4 text-center">
+                          <div className="font-display text-[2.8rem] font-extrabold tracking-[-0.045em] leading-none tabular-nums bg-gradient-to-b from-[#FEF08A] via-[#FBBF24] to-[#D97706] bg-clip-text text-transparent">
+                            $19
+                          </div>
+                          <div className="mt-1.5 text-[12px] font-medium text-white/75">
+                            one-time · no renewal
+                          </div>
                         </div>
 
-                        <ul className="mt-3 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[11px] font-medium text-white/78">
+                        <ul className="mt-4 space-y-2.5 text-[12.5px] font-medium text-white/85">
                           {[
-                            'Pinned spotlight seat',
-                            'Featured card highlight',
-                            'Direct site link',
-                            'Prompt & creator credit',
+                            'Pinned spotlight seat in Showcase',
+                            'Featured card placement & mark',
+                            'Direct outbound link to your site',
+                            'Full prompt & creator credit shown',
                           ].map((perk) => (
-                            <li key={perk} className="flex items-center gap-1.5 min-w-0">
-                              <Check
-                                className="w-3 h-3 text-[#FCD34D] shrink-0"
-                                strokeWidth={2.8}
-                              />
-                              <span className="truncate">{perk}</span>
+                            <li key={perk} className="flex items-start gap-2.5">
+                              <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#F59E0B]/20 shrink-0">
+                                <Check
+                                  className="w-2.5 h-2.5 text-[#FCD34D]"
+                                  strokeWidth={3}
+                                />
+                              </span>
+                              <span>{perk}</span>
                             </li>
                           ))}
                         </ul>
+
+                        <p className="mt-4 pt-3 border-t border-white/[0.08] text-center text-[11.5px] text-white/55">
+                          Booked personally via email · Fast reply
+                        </p>
                       </div>
                     </TiltShowcaseCard>
                   </div>
