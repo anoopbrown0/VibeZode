@@ -98,6 +98,7 @@ import { AiToolsHeader, FEATURED_AI_TOOLS, ToolEmblem } from './components/AiToo
 import { ProductOfTheMonth } from './components/ProductOfTheMonth';
 import { FeaturedRankedSection } from './components/FeaturedRankedSection';
 import { TiltShowcaseCard } from './components/TiltShowcaseCard';
+import showcaseSpotlightIllustration from './assets/images/showcase_spotlight_illustration_1798745984463.jpg';
 import type { SubmitProjectPayload } from './components/SubmitPromptModal';
 
 const Leaderboard = lazy(() =>
@@ -451,7 +452,11 @@ export default function App() {
     const merged: ShowcaseProject[] = [];
     for (const p of rawProjects) {
       const next = applyCatalogOverride(p, catalogOverrides[p.id]);
-      if (next) merged.push(next);
+      if (!next) continue;
+      const hasRealCover = Boolean(next.imageUrl?.trim()) || Boolean(next.media && next.media.length > 0);
+      const hasPlayableTarget = Boolean(next.websiteUrl?.trim()) || Boolean(next.demoKey);
+      if (!hasRealCover || !hasPlayableTarget) continue;
+      merged.push(next);
     }
     return merged.map((project, idx) => ({
       ...project,
@@ -508,14 +513,13 @@ export default function App() {
   const isPlayableGame = (p: ShowcaseProject) =>
     Boolean(p.websiteUrl?.trim()) || Boolean(p.demoKey);
 
-  const marvelGames = useMemo(() => {
-    const allMarvel = allProjects.filter(
-      (p) => p.category === 'Game' && getCanonicalGenre(p) === 'Marvel'
-    );
-    const playable = allMarvel.filter(isPlayableGame);
-    const upcoming = allMarvel.filter((p) => !isPlayableGame(p)).slice(0, 2);
-    return [...playable, ...upcoming];
-  }, [allProjects]);
+  const marvelGames = useMemo(
+    () =>
+      allProjects.filter(
+        (p) => p.category === 'Game' && getCanonicalGenre(p) === 'Marvel' && isPlayableGame(p)
+      ),
+    [allProjects]
+  );
 
   const marvelGameIds = useMemo(
     () => new Set(marvelGames.map((p) => p.id)),
@@ -613,11 +617,6 @@ export default function App() {
       );
     });
 
-    if (selectedGenre === 'Marvel' && (filter === 'Game' || filter === 'All') && !q) {
-      const playable = list.filter(isPlayableGame);
-      const upcoming = list.filter((p) => !isPlayableGame(p)).slice(0, 2);
-      return [...playable, ...upcoming];
-    }
     let sorted: ShowcaseProject[];
     if (sortMode === 'shortest') {
       sorted = [...list].sort((a, b) => a.promptWords - b.promptWords);
@@ -627,26 +626,6 @@ export default function App() {
       sorted = [...list].sort(
         (a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title)
       );
-    }
-
-    // Show all other coming soon games right inside the Games section so they stay visible without crowding the Marvel shelf
-    if (showMarvelShelf && sortMode === 'curated' && !q) {
-      const overflowUpcoming = sorted.filter(
-        (p) => p.category === 'Game' && !isPlayableGame(p) && !marvelGameIds.has(p.id)
-      );
-      if (overflowUpcoming.length > 0) {
-        const overflowIds = new Set(overflowUpcoming.map((p) => p.id));
-        const rest = sorted.filter((p) => !overflowIds.has(p.id));
-        const restGames = rest.filter((p) => p.category === 'Game');
-        const insertGameIdx = Math.min(Math.max(0, 25 - overflowUpcoming.length), restGames.length);
-        const nonGames = rest.filter((p) => p.category !== 'Game');
-        return [
-          ...restGames.slice(0, insertGameIdx),
-          ...overflowUpcoming,
-          ...restGames.slice(insertGameIdx),
-          ...nonGames,
-        ];
-      }
     }
     return sorted;
   }, [curatedProjects, filter, selectedGenre, appSubFilter, selectedToolId, savedIds, searchQuery, sortMode, showMarvelShelf, marvelGameIds]);
@@ -1317,7 +1296,7 @@ export default function App() {
       className="min-h-screen bg-white dark:bg-[#060913] text-[#0A0F1D] dark:text-[#F1F5F9] flex flex-col transition-colors duration-200"
     >
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#010514]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#010514] border-b border-white/[0.06]">
         <div
           style={containerStyleOverride}
           className={`${SECTION_CONTAINER_CLASS} h-full grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4`}
@@ -2086,6 +2065,13 @@ export default function App() {
       {activeView === 'discover' && (
         <Suspense fallback={null}>
           <BlogHomeSection
+            limit={4}
+            topic={filter === 'App' || filter === 'Dashboard' ? 'apps' : 'games'}
+            heading={
+              filter === 'App' || filter === 'Dashboard'
+                ? 'Latest App Stories'
+                : 'Latest Game Stories'
+            }
             onOpenBlog={handleOpenBlog}
             onOpenPost={handleOpenBlogPost}
             containerStyle={containerStyleOverride}
@@ -2104,134 +2090,107 @@ export default function App() {
           style={containerStyleOverride}
           className={SECTION_CONTAINER_CLASS}
         >
-          {/* Showcase view: Refined dark-theme Submit & Showcase Your Product section */}
+          {/* Showcase view: Compact dark navy gradient banner with vector character spotlight illustration */}
           {activeView === 'showcase' && (
-            <div className="pb-8 mb-7 border-b border-[#E2E8F0] dark:border-white/[0.08]">
-              <div className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#050A14] text-white shadow-[0_28px_70px_-28px_rgba(2,6,23,0.85)]">
-                {/* Delicate architectural dot-grid backdrop faded softly toward edges */}
-                <div
+            <div className="pb-6 mb-6 border-b border-[#E2E8F0] dark:border-white/[0.08]">
+              <div className="relative mx-auto max-w-[960px] overflow-hidden rounded-3xl border border-[#F59E0B]/25 bg-gradient-to-br from-[#060E20] via-[#0B1835] to-[#111D33] text-white shadow-[0_22px_54px_-24px_rgba(6,14,32,0.65)]">
+                {/* Subtle golden top hairline */}
+                <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-45 [background-image:radial-gradient(rgba(148,163,184,0.22)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_75%_80%_at_25%_30%,black_25%,transparent_100%)]"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FCD34D]/55 to-transparent"
                 />
-                {/* Restrained cool atmospheric rim light */}
+                {/* Minimal soft ambient warmth */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-28 -left-20 w-80 h-80 rounded-full bg-[#38BDF8]/[0.09] blur-3xl"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -bottom-28 right-10 w-80 h-80 rounded-full bg-[#6366F1]/[0.07] blur-3xl"
+                  className="pointer-events-none absolute -bottom-24 right-1/4 w-64 h-64 rounded-full bg-[#F59E0B]/[0.09] blur-3xl"
                 />
 
-                <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_370px] items-stretch gap-6 lg:gap-8 p-6 sm:p-8 lg:p-10">
-                  {/* Left: Editorial headline, copy & clean 3-step hairline rail */}
-                  <div className="flex flex-col justify-between gap-8 lg:pr-2">
-                    <div className="space-y-4">
-                      <h2 className="font-display text-[1.95rem] sm:text-[2.55rem] lg:text-[2.75rem] font-extrabold tracking-[-0.04em] leading-[1.06] text-white max-w-[540px] pt-1">
-                        Submit &amp; Showcase{' '}
-                        <span className="text-[#94A3B8] font-semibold">Your Product</span>
-                      </h2>
+                <div className="relative z-10 p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 lg:gap-7 items-center">
+                  {/* Left: Clean copy & single golden Reserve Slot — $19 CTA */}
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#FCD34D]">
+                      Featured Spotlight
+                    </p>
 
-                      <p className="text-[14.5px] sm:text-[15.5px] leading-relaxed text-[#94A3B8] max-w-[500px]">
-                        Put your game, app, or dashboard in front of builders and players who discover, play, and bookmark builds straight from the feed—complete with the prompt behind it.
-                      </p>
+                    <h2 className="mt-2 font-display text-[1.75rem] sm:text-[2.15rem] lg:text-[2.35rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-white text-balance">
+                      Submit &amp; Showcase{' '}
+                      <span className="bg-gradient-to-r from-[#FDE68A] via-[#FBBF24] to-[#F59E0B] bg-clip-text text-transparent">
+                        Your Product
+                      </span>
+                    </h2>
+
+                    <p className="mt-3 text-[14.5px] sm:text-[15px] leading-[1.58] text-white/78 max-w-[490px]">
+                      Put your game, app, or dashboard in front of builders and players who discover, play, and bookmark builds straight from the feed — complete with the prompt behind it.
+                    </p>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-medium text-white/72">
+                      <span>01. Send email</span>
+                      <span aria-hidden="true" className="text-[#FBBF24]/60">·</span>
+                      <span>02. Quick review</span>
+                      <span aria-hidden="true" className="text-[#FBBF24]/60">·</span>
+                      <span>03. Live for 30 days</span>
                     </div>
 
-                    {/* Refined 3-step hairline row */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-6 border-t border-white/[0.08]">
-                      {[
-                        {
-                          step: '01',
-                          title: 'Send an email',
-                          desc: 'Share your product link, cover visual, and prompt.',
-                        },
-                        {
-                          step: '02',
-                          title: 'Confirm your slot',
-                          desc: 'Quick review to lock in your 30-day featured placement.',
-                        },
-                        {
-                          step: '03',
-                          title: 'Go live',
-                          desc: 'Appear at the top of Showcase for makers to explore.',
-                        },
-                      ].map((item) => (
-                        <div key={item.step} className="space-y-1.5">
-                          <span className="block font-mono text-[10.5px] font-semibold tracking-[0.14em] text-[#64748B]">
-                            {item.step}
-                          </span>
-                          <h3 className="text-[13.5px] font-semibold text-white leading-snug">
-                            {item.title}
-                          </h3>
-                          <p className="text-[12.5px] leading-relaxed text-[#94A3B8]">
-                            {item.desc}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Right: Interactive 3D tilt slot card */}
-                  <TiltShowcaseCard className="h-full rounded-2xl border border-white/[0.12] hover:border-[#F5C542]/45 bg-gradient-to-b from-white/[0.06] to-white/[0.02] backdrop-blur-md p-6 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-24px_rgba(0,0,0,0.75)] hover:shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_28px_60px_-24px_rgba(245,197,66,0.22)]">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 pb-5 border-b border-white/[0.08]">
-                        <span className="text-[13.5px] font-bold text-[#F5C542] tracking-tight">
-                          Feature Slot (30 Days)
-                        </span>
-                      </div>
-
-                      <div className="mt-5 flex items-baseline gap-2.5">
-                        <span className="font-display text-[3.1rem] font-extrabold tracking-[-0.045em] leading-none text-white tabular-nums">
-                          $19
-                        </span>
-                        <span className="text-[12.5px] text-[#94A3B8]">
-                          one-time · no renewal
-                        </span>
-                      </div>
-
-                      <ul className="mt-6 space-y-3 text-[13px] text-[#CBD5E1]">
-                        {[
-                          'Pinned spotlight seat in Showcase',
-                          'Featured card placement & badge',
-                          'Direct outbound link to your site',
-                          'Prompt & creator credit displayed',
-                        ].map((perk) => (
-                          <li key={perk} className="flex items-start gap-2.5">
-                            <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/[0.07] border border-white/[0.12] shrink-0">
-                              <Check
-                                className="w-2.5 h-2.5 text-[#7DD3FC]"
-                                strokeWidth={3}
-                              />
-                            </span>
-                            <span>{perk}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="mt-7 space-y-3">
+                    <div className="mt-5 flex flex-wrap items-center gap-3.5">
                       <button
                         type="button"
                         onClick={() => {
                           setShowcaseEmailCopied(false);
                           setShowcaseEmailOpen(true);
                         }}
-                        className="group w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#0B1220] hover:bg-[#111C33] border border-[#F5C542]/45 hover:border-[#F5C542]/80 text-[#F5C542] text-[13.5px] font-bold transition-all active:scale-[0.98] shadow-[0_10px_28px_-14px_rgba(245,197,66,0.3)] cursor-pointer"
+                        className="group inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-full bg-gradient-to-r from-[#FDE68A] via-[#F59E0B] to-[#D97706] hover:from-[#FEF08A] hover:via-[#FBBF24] hover:to-[#F59E0B] text-[#090D16] text-[13.5px] font-extrabold transition-all duration-200 active:scale-[0.98] shadow-[0_10px_26px_-10px_rgba(245,158,11,0.5),inset_0_1px_0.5px_rgba(255,255,255,0.6)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#081226] cursor-pointer whitespace-nowrap"
                       >
-                        <Mail className="w-4 h-4 shrink-0" />
-                        <span>Reserve Slot $19</span>
+                        <Mail className="w-4 h-4 shrink-0 text-[#090D16]" />
+                        <span>Reserve Slot — $19</span>
                         <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                       </button>
-
-                      <p className="text-center text-[11.5px] text-[#64748B]">
-                        Booked personally via email · Quick reply
-                      </p>
+                      <span className="text-[12px] font-medium text-white/65">
+                        One-time · No renewal
+                      </span>
                     </div>
-                  </TiltShowcaseCard>
+                  </div>
+
+                  {/* Right: Compact vector illustration card */}
+                  <div className="w-full max-w-[320px] mx-auto lg:mx-0">
+                    <TiltShowcaseCard className="w-full rounded-[20px] border border-white/[0.1] bg-[#0B1835]/90 p-3.5 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)]">
+                      <div className="flex flex-col">
+                        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+                          <span className="text-[12.5px] font-bold text-white tracking-[-0.01em]">
+                            Feature Slot
+                          </span>
+                          <span className="text-[11.5px] font-semibold text-[#FCD34D]">
+                            30 Days
+                          </span>
+                        </div>
+
+                        <div className="mt-2.5 overflow-hidden rounded-xl border border-white/[0.06] bg-[#0B1835]">
+                          <img
+                            src={showcaseSpotlightIllustration}
+                            alt="Flat vector illustration of a creator spotlighting a featured golden product card"
+                            className="w-full aspect-[4/3] object-cover block"
+                            loading="eager"
+                          />
+                        </div>
+
+                        <ul className="mt-3 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[11px] font-medium text-white/78">
+                          {[
+                            'Pinned spotlight seat',
+                            'Featured card highlight',
+                            'Direct site link',
+                            'Prompt & creator credit',
+                          ].map((perk) => (
+                            <li key={perk} className="flex items-center gap-1.5 min-w-0">
+                              <Check
+                                className="w-3 h-3 text-[#FCD34D] shrink-0"
+                                strokeWidth={2.8}
+                              />
+                              <span className="truncate">{perk}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </TiltShowcaseCard>
+                  </div>
                 </div>
               </div>
             </div>

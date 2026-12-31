@@ -7,10 +7,8 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -49,11 +47,11 @@ function formatGoogleAuthError(code: string): string {
   const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
   switch (code) {
     case 'auth/unauthorized-domain':
-      return `Google sign-in is blocked because "${host}" is not authorized in Firebase Authentication settings.`;
+      return `Google sign-in is blocked because "${host}" is not listed under Authorized domains in Firebase Authentication settings.`;
     case 'auth/operation-not-allowed':
       return 'Google sign-in is currently disabled in Firebase Authentication settings.';
     case 'auth/popup-blocked':
-      return 'Sign-in popup was blocked by your browser. Please allow popups for this site or open it in a new tab and try again.';
+      return 'Sign-in popup was blocked by your browser. Please allow popups for this site and click Sign in again.';
     case 'auth/operation-not-supported-in-this-environment':
       return 'Google sign-in is not supported in this browser view. Please open the site in Chrome or Safari and try again.';
     case 'auth/web-storage-unsupported':
@@ -64,14 +62,25 @@ function formatGoogleAuthError(code: string): string {
       return 'This Google account has been disabled for this app.';
     case 'auth/disallowed-useragent':
       return 'Google sign-in cannot run inside this in-app browser. Please open the site in Safari or Chrome.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method.';
     case 'auth/internal-error':
-      return 'Google sign-in encountered an internal browser error. Please allow third-party cookies/popups or try opening in Chrome/Safari.';
+      return 'Google sign-in hit a browser popup error. Allow popups and third-party cookies for this site, or try opening in a regular Chrome/Safari tab.';
+    case 'auth/timeout':
+      return 'Google sign-in timed out. Please try again.';
     default:
       return code
         ? `Could not complete Google sign-in (${code}). Please try again.`
         : 'Could not complete Google sign-in. Please try again.';
   }
 }
+
+const IGNORED_AUTH_CODES = new Set([
+  'auth/popup-closed-by-user',
+  'auth/cancelled-popup-request',
+  'auth/missing-initial-state',
+  'auth/no-auth-event',
+]);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -88,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (nextUser) => {
         if (!active) return;
         setUser(nextUser);
+        if (nextUser) setAuthError(null);
         setAuthReady(true);
       },
       (error) => {
@@ -95,7 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { code, message } = getAuthErrorDetails(error);
         console.error('Firebase auth state error:', { code, message });
         setAuthReady(true);
-        setAuthError(formatGoogleAuthError(code));
+        if (!IGNORED_AUTH_CODES.has(code)) {
+          setAuthError(formatGoogleAuthError(code));
+        }
       }
     );
 
@@ -103,30 +115,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const readyTimer = window.setTimeout(() => {
       if (active) setAuthReady(true);
     }, 3000);
-
-    // Complete redirect sign-in on top-level windows (mobile/desktop/PWA fallback)
-    if (isTopLevelWindow()) {
-      void getRedirectResult(auth, browserPopupRedirectResolver)
-        .then((result) => {
-          if (!active || !result?.user) return;
-          setUser(result.user);
-          setAuthError(null);
-          setAuthReady(true);
-        })
-        .catch((error) => {
-          if (!active) return;
-          const { code, message } = getAuthErrorDetails(error);
-          if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-            return;
-          }
-          console.error('Google redirect sign-in error:', {
-            code,
-            message,
-            origin: window.location.origin,
-          });
-          setAuthError(formatGoogleAuthError(code));
-        });
-    }
 
     return () => {
       active = false;
@@ -143,9 +131,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       // Keep signInWithPopup as the direct synchronous call inside the user tap/click handler
-      // so Safari/iOS/Chrome treat it as a user-initiated popup.
+      // so browsers treat it as user-initiated and never block it.
       const result = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
       setUser(result.user);
+      setAuthError(null);
     } catch (error) {
       const { code, message } = getAuthErrorDetails(error);
       console.error('Google sign-in error:', {
@@ -155,28 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isTopLevel: isTopLevelWindow(),
       });
 
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      if (IGNORED_AUTH_CODES.has(code)) {
         return;
-      }
-
-      if (
-        (code === 'auth/popup-blocked' ||
-          code === 'auth/operation-not-supported-in-this-environment') &&
-        isTopLevelWindow()
-      ) {
-        try {
-          await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
-          return;
-        } catch (redirectError) {
-          const redirectDetails = getAuthErrorDetails(redirectError);
-          console.error('Google redirect fallback error:', {
-            code: redirectDetails.code,
-            message: redirectDetails.message,
-            origin: typeof window !== 'undefined' ? window.location.origin : '',
-          });
-          setAuthError(formatGoogleAuthError(redirectDetails.code || code));
-          return;
-        }
       }
 
       setAuthError(formatGoogleAuthError(code));

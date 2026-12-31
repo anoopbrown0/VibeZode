@@ -1040,17 +1040,16 @@ async function startServer() {
     ];
     for (const { file, genreDefault } of gameFiles) {
       for (const row of readJsonArray(file)) {
+        if (row.collection === 'Twitter Pick') continue;
         const title = typeof row.title === 'string' ? row.title.trim() : '';
         if (!title) continue;
         const slug = slugifyServer(title) || (typeof row.slug === 'string' ? slugifyServer(row.slug) : '');
         const img = typeof row.imageUrl === 'string' && /^https?:\/\//i.test(row.imageUrl) ? row.imageUrl : undefined;
         const rawDesc = typeof row.description === 'string' ? row.description.trim() : '';
         const genre =
-          row.collection === 'Twitter Pick'
-            ? 'Twitter Picks'
-            : typeof row.genre === 'string' && row.genre.trim()
-              ? row.genre.trim()
-              : genreDefault;
+          typeof row.genre === 'string' && row.genre.trim()
+            ? row.genre.trim()
+            : genreDefault;
         addEntry({
           slug,
           title,
@@ -1229,13 +1228,20 @@ async function startServer() {
     next();
   });
 
-  // Auto-updating live AI, prompting, and gaming news feed (allowlisted HTTPS RSS/Atom only, 30-min cache)
+  // Auto-updating live AI prompting, web coding, vibe coding & AI tools feed (allowlisted HTTPS RSS/Atom only, 30-min cache)
   const LIVE_NEWS_FEEDS: Array<{ url: string; sourceName: string; defaultCategory: string }> = [
-    { url: 'https://techcrunch.com/category/artificial-intelligence/feed/', sourceName: 'TechCrunch', defaultCategory: 'AI Games' },
-    { url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', sourceName: 'The Verge', defaultCategory: 'AI Games' },
-    { url: 'https://hnrss.org/newest?q=AI+game+OR+prompting&count=12', sourceName: 'Hacker News', defaultCategory: 'AI Prompts' },
-    { url: 'https://feeds.arstechnica.com/arstechnica/technology-lab', sourceName: 'Ars Technica', defaultCategory: 'Gaming' },
+    { url: 'https://hnrss.org/newest?q=vibe+coding+OR+AI+agent+OR+coding+agent&count=12', sourceName: 'Hacker News', defaultCategory: 'Vibe Coding' },
+    { url: 'https://hnrss.org/newest?q=prompting+OR+web+coding+OR+AI+tool&count=12', sourceName: 'Hacker News', defaultCategory: 'AI Prompts' },
+    { url: 'https://hnrss.org/newest?q=Cursor+OR+Claude+Code+OR+Codex+OR+Gemini&count=10', sourceName: 'Hacker News', defaultCategory: 'Vibe Coding' },
+    { url: 'https://techcrunch.com/category/artificial-intelligence/feed/', sourceName: 'TechCrunch', defaultCategory: 'AI Prompts' },
+    { url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', sourceName: 'The Verge', defaultCategory: 'Vibe Coding' },
+    { url: 'https://hnrss.org/newest?q=AI+game+OR+browser+game+OR+WebGL+OR+Three.js&count=10', sourceName: 'Hacker News', defaultCategory: 'AI Games' },
+    { url: 'https://www.theverge.com/rss/games/index.xml', sourceName: 'The Verge', defaultCategory: 'AI Games' },
   ];
+  const AI_TOPIC_RE =
+    /\b(ai|llm|gpt|claude|gemini|openai|anthropic|cursor|codex|copilot|windsurf|replit|agent|agentic|mcp|prompt|prompting|vibe cod|web cod|coding|developer|programming|frontend|react|typescript|javascript|css|tailwind|html|api|sdk|workflow|tool|model|ide|builder|game|games|gaming|gamedev|webgl|three\.js|phaser|godot|unity|rpg|arcade|multiplayer|indie)\b/i;
+  const NOISE_TITLE_RE =
+    /\b(favorite scoops|pop-ups in your google docs|fbi|lawsuit|layoff|salary|stock price|acquisition rumor|celebrity|dating)\b/i;
   interface CachedLiveNewsItem {
     id: string;
     slug: string;
@@ -1327,11 +1333,9 @@ async function startServer() {
 
   const classifyNewsCategory = (title: string, excerpt: string, fallback: string): string => {
     const hay = `${title} ${excerpt}`.toLowerCase();
-    if (/\b(prompt|prompting|vibe cod|coding agent|cursor|claude code)\b/.test(hay)) return 'AI Prompts';
-    if (/\b(game|gaming|unity|unreal|three\.js|webgl|steam|nintendo|playstation|xbox|esports)\b/.test(hay)) {
-      return /\bai\b/.test(hay) ? 'AI Games' : 'Gaming';
-    }
-    if (/\b(tutorial|guide|how to|learn)\b/.test(hay)) return 'Tutorials';
+    if (/\b(vibe cod|coding agent|cursor|claude code|codex|windsurf|replit agent|ai agent|agentic|mcp)\b/.test(hay)) return 'Vibe Coding';
+    if (/\b(prompt|prompting|system prompt|context engineer)\b/.test(hay)) return 'AI Prompts';
+    if (/\b(tutorial|guide|how to|learn|walkthrough)\b/.test(hay)) return 'Tutorials';
     return fallback;
   };
 
@@ -1354,10 +1358,11 @@ async function startServer() {
       const xml = await resp.text();
       const blocks = xml.match(/<(?:item|entry)(?:\s[^>]*)?>[\s\S]*?<\/(?:item|entry)>/gi) ?? [];
       const items: CachedLiveNewsItem[] = [];
-      for (const block of blocks.slice(0, 6)) {
+      for (const block of blocks.slice(0, 10)) {
         const title = pickXmlTag(block, 'title').slice(0, 140);
         const externalUrl = pickAtomLink(block);
         if (!title || !/^https?:\/\//i.test(externalUrl)) continue;
+        if (NOISE_TITLE_RE.test(title)) continue;
         const rawBlockMatch =
           block.match(/<content:encoded(?:\s[^>]*)?>([\s\S]*?)<\/content:encoded>/i) ||
           block.match(/<content(?:\s[^>]*)?>([\s\S]*?)<\/content>/i) ||
@@ -1365,9 +1370,10 @@ async function startServer() {
           block.match(/<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>/i);
         const paragraphs = rawBlockMatch ? extractFeedParagraphs(rawBlockMatch[1]) : [];
         const lead = paragraphs[0] ?? '';
+        if (!AI_TOPIC_RE.test(`${title} ${lead}`)) continue;
         const excerpt = lead.length >= 16
           ? (lead.length > 180 ? `${lead.slice(0, 177).trim()}...` : lead)
-          : `Latest coverage from ${feed.sourceName} on AI, prompting, and gaming.`;
+          : `Latest coverage from ${feed.sourceName} on AI prompting, web coding, and AI tools.`;
         const pubRaw = pickXmlTag(block, 'pubDate') || pickXmlTag(block, 'updated') || pickXmlTag(block, 'published');
         const parsedTs = pubRaw ? Date.parse(pubRaw) : NaN;
         const publishedAt = Number.isFinite(parsedTs) ? new Date(parsedTs).toISOString() : undefined;
@@ -1380,12 +1386,12 @@ async function startServer() {
           for (const para of paragraphs) bodyParts.push(para);
         } else {
           bodyParts.push(
-            `This headline was pulled automatically from **${feed.sourceName}** as part of VibeZode's live ${category} digest.`
+            `This headline was pulled automatically from **${feed.sourceName}** as part of VibeZode's AI prompting, web coding, and AI tools digest.`
           );
         }
-        bodyParts.push('## Why It Matters for Builders & Gamers');
+        bodyParts.push('## Why It Matters for Builders');
         bodyParts.push(
-          'Advances in AI models, prompting workflows, and real-time rendering directly shape how creators prototype playable browser games, interactive apps, and responsive mechanics. Check back regularly as VibeZode refreshes its blog feed automatically.'
+          'Shifts in AI models, prompting workflows, coding agents, and web tooling directly shape how developers design, build, and ship modern web apps faster.'
         );
         bodyParts.push(`## Source`);
         bodyParts.push(`Originally reported by **${feed.sourceName}**. [View original reference](${externalUrl})`);
@@ -1393,6 +1399,9 @@ async function startServer() {
         const content = bodyParts.join('\n\n');
         const words = content.trim().split(/\s+/).filter(Boolean).length;
         const readingTimeMinutes = Math.max(2, Math.min(12, Math.ceil(words / 200)));
+
+        const fallbackCover = pickFallbackBlogCover(title, category);
+        const finalCoverImage = coverImage || fallbackCover;
 
         items.push({
           id: `live-${feed.sourceName.toLowerCase().replace(/\s+/g, '-')}-${slugFromTitle(title).slice(0, 32)}`,
@@ -1402,7 +1411,7 @@ async function startServer() {
           content,
           category,
           tags: ['AI News', feed.sourceName, category],
-          ...(coverImage ? { coverImage } : {}),
+          coverImage: finalCoverImage,
           coverImageAlt: `${title} (${feed.sourceName})`,
           authorName: feed.sourceName,
           sourceName: feed.sourceName,
@@ -1441,7 +1450,13 @@ async function startServer() {
         const tb = b.publishedAt ? Date.parse(b.publishedAt) : 0;
         return tb - ta;
       });
-      const top = combined.slice(0, 12);
+      const gameItems = combined.filter((item) => item.category === 'AI Games').slice(0, 8);
+      const aiItems = combined.filter((item) => item.category !== 'AI Games').slice(0, 16);
+      const top = [...aiItems, ...gameItems].sort((a, b) => {
+        const ta = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+        const tb = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+        return tb - ta;
+      });
       const updatedAt = new Date().toISOString();
       if (top.length > 0 || !cachedLiveNews) {
         cachedLiveNews = { ts: Date.now(), items: top, updatedAt };
@@ -1453,8 +1468,76 @@ async function startServer() {
     return liveNewsInFlight;
   }
 
-  // Warm the live blog news cache in the background on server startup so the first visitor is instant
+  const BLOG_FALLBACK_COVERS = {
+    agents: '/assets/blog/ai-agents.webp',
+    debug: '/assets/blog/debugging-context.webp',
+    prompts: '/assets/blog/ai-prompts.webp',
+    web: '/assets/blog/web-coding.webp',
+    tools: '/assets/blog/ai-tools.webp',
+    vibe: '/assets/blog/vibe-coding.webp',
+  } as const;
+
+  function pickFallbackBlogCover(title: string, category: string): string {
+    const hay = `${title} ${category}`.toLowerCase();
+    if (/\b(agent|agentic|mcp|multi-agent|autonomous)\b/.test(hay)) return BLOG_FALLBACK_COVERS.agents;
+    if (/\b(debug|bug|context|memory|security|audit|reverse|terminal)\b/.test(hay)) return BLOG_FALLBACK_COVERS.debug;
+    if (/\b(prompt|prompting|llm|model|parameter|guide|paper)\b/.test(hay)) return BLOG_FALLBACK_COVERS.prompts;
+    if (/\b(game|games|gaming|gamedev|webgl|three\.js|phaser|unity|godot|rpg|arcade|web|react|tailwind|css|html|frontend|typescript|javascript)\b/.test(hay)) {
+      return BLOG_FALLBACK_COVERS.web;
+    }
+    if (/\b(cursor|claude|gemini|chatgpt|codex|copilot|lovable|bolt|v0|windsurf|replit|tool|ide|office|pixel|meta|nvidia)\b/.test(hay)) {
+      return BLOG_FALLBACK_COVERS.tools;
+    }
+    return BLOG_FALLBACK_COVERS.vibe;
+  }
+
+  function msUntilNextNineAm(timeZone: string): number {
+    const now = new Date();
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).formatToParts(now);
+      const getNum = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+      const hour = getNum('hour') % 24;
+      const minute = getNum('minute');
+      const second = getNum('second');
+      const secondsNow = hour * 3600 + minute * 60 + second;
+      const targetSeconds = 9 * 3600;
+      const deltaSeconds =
+        secondsNow < targetSeconds
+          ? targetSeconds - secondsNow
+          : 24 * 3600 - secondsNow + targetSeconds;
+      return Math.max(60_000, deltaSeconds * 1000);
+    } catch {
+      const next = new Date(now);
+      next.setHours(9, 0, 0, 0);
+      if (next.getTime() <= now.getTime()) {
+        next.setDate(next.getDate() + 1);
+      }
+      return Math.max(60_000, next.getTime() - now.getTime());
+    }
+  }
+
+  function scheduleDailyMorningNewsRefresh(): void {
+    const tz = process.env.BLOG_REFRESH_TZ || 'Asia/Kolkata';
+    const delay = msUntilNextNineAm(tz);
+    const timer = setTimeout(() => {
+      void refreshLiveNews().finally(() => {
+        scheduleDailyMorningNewsRefresh();
+      });
+    }, delay);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+  }
+
+  // Warm the live blog news cache in the background on server startup and schedule daily 9:00 AM refreshes
   void refreshLiveNews();
+  scheduleDailyMorningNewsRefresh();
 
   app.get('/api/blog/news', async (req: Request, res: Response) => {
     const forceRefresh = req.query.refresh === '1';
@@ -1597,7 +1680,7 @@ async function startServer() {
 
       out.push(line);
       totalChars += line.length;
-      if (out.length >= 42 || totalChars >= 16000) break;
+      if (out.length >= 85 || totalChars >= 32000) break;
     }
 
     return out.join('\n\n');

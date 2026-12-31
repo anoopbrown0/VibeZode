@@ -6,6 +6,7 @@ import {
   fetchFullBlogArticle,
   fetchPublishedBlogPostBySlug,
   formatBlogDate,
+  pickFallbackBlogCoverImage,
   resolvePostCoverImage,
   type BlogPost,
   type BlogPostSummary,
@@ -516,6 +517,12 @@ export function BlogArticlePage({
               fetchPriority="high"
               decoding="async"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                const fallback = pickFallbackBlogCoverImage(post);
+                if (!e.currentTarget.src.endsWith(fallback)) {
+                  e.currentTarget.src = fallback;
+                }
+              }}
               className="w-full h-auto object-cover"
             />
           </figure>
@@ -552,40 +559,6 @@ export function BlogArticlePage({
 
         <SafeMarkdownArticle content={articleDisplay.body} />
 
-        {articleDisplay.referenceUrl && (
-          <aside
-            aria-label="Original reference"
-            className="mt-9 rounded-2xl border border-[#E2E8F0] dark:border-white/[0.12] bg-[#F8FAFC] dark:bg-[#0B1221] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-          >
-            <div className="min-w-0 space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#64748B] dark:text-[#94A3B8]">
-                Original Reference
-              </p>
-              <p className="font-display text-[15px] font-bold text-[#0A0F1D] dark:text-white truncate">
-                {articleDisplay.referenceSource || post.authorName}
-              </p>
-              <p className="text-[12.5px] text-[#64748B] dark:text-[#94A3B8] truncate">
-                {(() => {
-                  try {
-                    return new URL(articleDisplay.referenceUrl).hostname.replace(/^www\./, '');
-                  } catch {
-                    return articleDisplay.referenceUrl;
-                  }
-                })()}
-              </p>
-            </div>
-            <a
-              href={articleDisplay.referenceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] text-[13px] font-bold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
-            >
-              <span>Read original source</span>
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            </a>
-          </aside>
-        )}
-
         {post.tags.length > 0 && (
           <div className="mt-8 pt-6 border-t border-[#E2E8F0] dark:border-white/[0.08] flex flex-wrap items-center gap-2">
             {post.tags.map((tag) => (
@@ -597,6 +570,39 @@ export function BlogArticlePage({
               </span>
             ))}
           </div>
+        )}
+
+        {articleDisplay.referenceUrl && (
+          <aside
+            aria-label="Original reference"
+            className="mt-8 rounded-2xl border border-[#E2E8F0] dark:border-white/[0.12] bg-[#F8FAFC] dark:bg-[#0B1221] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#64748B] dark:text-[#94A3B8]">
+                Original Reference
+              </p>
+              <p className="font-display text-[15px] font-bold text-[#0A0F1D] dark:text-white truncate">
+                {articleDisplay.referenceSource || post.authorName}
+              </p>
+              <a
+                href={articleDisplay.referenceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block text-[12px] text-[#1D4ED8] dark:text-[#7DD3FC] hover:underline truncate"
+              >
+                {articleDisplay.referenceUrl}
+              </a>
+            </div>
+            <a
+              href={articleDisplay.referenceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] text-[13px] font-bold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+            >
+              <span>Read original source</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          </aside>
         )}
 
         {relatedGames.length > 0 && (

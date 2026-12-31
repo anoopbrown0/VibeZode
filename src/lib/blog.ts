@@ -100,14 +100,52 @@ export function estimateReadingTime(content: string): number {
   return Math.max(1, Math.min(60, Math.ceil(words / 220)));
 }
 
-export function resolvePostCoverImage(post: Pick<BlogPost, 'coverImageData' | 'coverImageUrl'>): string | undefined {
+const FALLBACK_BLOG_COVERS = {
+  agents: '/assets/blog/ai-agents.webp',
+  debug: '/assets/blog/debugging-context.webp',
+  prompts: '/assets/blog/ai-prompts.webp',
+  web: '/assets/blog/web-coding.webp',
+  tools: '/assets/blog/ai-tools.webp',
+  vibe: '/assets/blog/vibe-coding.webp',
+} as const;
+
+export function pickFallbackBlogCoverImage(post: {
+  title?: string;
+  category?: string;
+  tags?: string[];
+}): string {
+  const hay = `${post.title ?? ''} ${post.category ?? ''} ${(post.tags ?? []).join(' ')}`.toLowerCase();
+  if (/\b(agent|agentic|mcp|multi-agent|autonomous)\b/.test(hay)) return FALLBACK_BLOG_COVERS.agents;
+  if (/\b(debug|bug|context|memory|security|audit|reverse|terminal)\b/.test(hay)) return FALLBACK_BLOG_COVERS.debug;
+  if (/\b(prompt|prompting|llm|model|parameter|guide|paper)\b/.test(hay)) return FALLBACK_BLOG_COVERS.prompts;
+  if (/\b(game|games|gaming|gamedev|webgl|three\.js|phaser|unity|godot|rpg|arcade|web|react|tailwind|css|html|frontend|typescript|javascript)\b/.test(hay)) {
+    return FALLBACK_BLOG_COVERS.web;
+  }
+  if (/\b(cursor|claude|gemini|chatgpt|codex|copilot|lovable|bolt|v0|windsurf|replit|tool|ide|office|pixel|meta|nvidia)\b/.test(hay)) {
+    return FALLBACK_BLOG_COVERS.tools;
+  }
+  return FALLBACK_BLOG_COVERS.vibe;
+}
+
+export function resolvePostCoverImage(
+  post: Pick<BlogPost, 'coverImageData' | 'coverImageUrl'> & {
+    title?: string;
+    category?: string;
+    tags?: string[];
+  }
+): string {
   if (post.coverImageData && isValidCoverImageData(post.coverImageData)) {
     return post.coverImageData;
   }
-  if (post.coverImageUrl && isValidBannerHttpUrl(post.coverImageUrl)) {
-    return post.coverImageUrl;
+  if (post.coverImageUrl) {
+    if (/^\/assets\/blog\/[a-z0-9-]+\.webp$/i.test(post.coverImageUrl)) {
+      return post.coverImageUrl;
+    }
+    if (isValidBannerHttpUrl(post.coverImageUrl)) {
+      return post.coverImageUrl;
+    }
   }
-  return undefined;
+  return pickFallbackBlogCoverImage(post);
 }
 
 function normalizeDocToPost(id: string, raw: Record<string, unknown>): BlogPost {
@@ -371,8 +409,9 @@ export async function fetchLiveAiNews(
             : undefined;
         const catRaw = item.category as BlogCategory;
         const category: BlogCategory = BLOG_CATEGORIES.includes(catRaw) ? catRaw : 'AI Games';
-        const cover =
-          typeof item.coverImage === 'string' && /^https:\/\//i.test(item.coverImage)
+        const rawCover =
+          typeof item.coverImage === 'string' &&
+          (/^\/assets\/blog\/[a-z0-9-]+\.webp$/i.test(item.coverImage) || /^https:\/\//i.test(item.coverImage))
             ? decodeUrlEntities(item.coverImage)
             : undefined;
         const sourceName = typeof item.sourceName === 'string' ? item.sourceName : 'AI News';
@@ -382,6 +421,7 @@ export async function fetchLiveAiNews(
         const tags = Array.isArray(item.tags)
           ? item.tags.filter((t): t is string => typeof t === 'string').slice(0, 6)
           : ['AI News'];
+        const cover = rawCover || pickFallbackBlogCoverImage({ title, category, tags });
         const publishedAt = typeof item.publishedAt === 'string' ? item.publishedAt : undefined;
         const readingTimeMinutes =
           typeof item.readingTimeMinutes === 'number' && Number.isFinite(item.readingTimeMinutes)
@@ -399,7 +439,7 @@ export async function fetchLiveAiNews(
           excerpt,
           category,
           tags,
-          ...(cover ? { coverImage: cover } : {}),
+          coverImage: cover,
           coverImageAlt: typeof item.coverImageAlt === 'string' ? item.coverImageAlt : title,
           authorName: sourceName,
           sourceName,

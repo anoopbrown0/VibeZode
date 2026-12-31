@@ -688,7 +688,9 @@ const PROCEDURAL_VARIANTS: ProceduralVariant[] = [
 
 const SUPERHERO_TWITTER_3D_GAMES: ShowcaseProject[] = (
   superheroTwitter3dGamesRaw as RawCurated3dGame[]
-).map((game, idx) => {
+)
+  .filter((game) => game.collection !== 'Twitter Pick')
+  .map((game, idx) => {
   const yearMatch = game.added.match(/^(\d{4})/);
   const year = yearMatch ? Number(yearMatch[1]) : 2026;
   const summary =
@@ -703,8 +705,7 @@ const SUPERHERO_TWITTER_3D_GAMES: ShowcaseProject[] = (
     host = 'web';
   }
 
-  const isSuperhero = game.collection === 'Superhero';
-  const categoryGenre = isSuperhero ? 'Superhero' : 'Twitter Picks';
+  const categoryGenre = 'Superhero';
   const highlights = [
     `${categoryGenre} · ${game.genre}`,
     game.multiplayer
@@ -757,6 +758,10 @@ const seenUrls = new Set<string>();
 const seenTitleKeys = new Set<string>();
 
 export const INITIAL_PROJECTS: ShowcaseProject[] = RAW_INITIAL_PROJECTS.filter((project) => {
+  const hasRealCover = Boolean(project.imageUrl?.trim()) || Boolean(project.media && project.media.length > 0);
+  if (!hasRealCover) return false;
+  const hasPlayableTarget = Boolean(project.websiteUrl?.trim()) || Boolean(project.demoKey);
+  if (!hasPlayableTarget) return false;
   if (project.category === 'Game') {
     const isCuratedSpecial =
       project.genre === 'Marvel' ||

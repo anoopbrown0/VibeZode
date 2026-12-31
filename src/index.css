@@ -211,6 +211,32 @@
 .animate-dev-bar-b { transform-origin: left center; animation: dev-code-bar 2.6s ease-in-out 0.4s infinite; }
 .animate-dev-bar-c { transform-origin: left center; animation: dev-code-bar 1.9s ease-in-out 0.8s infinite; }
 
+@keyframes headline-marquee {
+  0% { transform: translate3d(0%, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.animate-headline-marquee {
+  display: flex;
+  width: max-content;
+  animation: headline-marquee 68s linear infinite;
+  will-change: transform;
+}
+
+.animate-headline-marquee-slow {
+  display: flex;
+  width: max-content;
+  animation: headline-marquee 96s linear infinite;
+  will-change: transform;
+}
+
+.group\/ticker:hover .animate-headline-marquee,
+.group\/ticker:focus-within .animate-headline-marquee,
+.group\/ticker:hover .animate-headline-marquee-slow,
+.group\/ticker:focus-within .animate-headline-marquee-slow {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-hero-card-float,
   .animate-stat-float,
@@ -219,6 +245,8 @@
   .animate-code-marquee,
   .animate-code-bg-scroll,
   .animate-code-scan,
+  .animate-headline-marquee,
+  .animate-headline-marquee-slow,
   .animate-dev-type-l,
   .animate-dev-type-r,
   .animate-dev-head,

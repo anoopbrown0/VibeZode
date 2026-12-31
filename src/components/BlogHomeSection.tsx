@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, Flame, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Clock, RefreshCw } from 'lucide-react';
 import {
   fetchBlogFeedSummaries,
   formatBlogDate,
   getInstantBlogFeedSummaries,
+  pickFallbackBlogCoverImage,
   type BlogPostSummary,
 } from '../lib/blog';
 import { getBlogPostPath } from '../lib/slug';
+import { ToolEmblem } from './AiToolEmblem';
 import { SECTION_CONTAINER_CLASS, SECTION_HEADING_CLASS } from './SectionLayout';
+
+export type BlogHomeTopic = 'all' | 'games' | 'apps';
 
 interface BlogHomeSectionProps {
   onOpenBlog: () => void;
@@ -15,49 +19,98 @@ interface BlogHomeSectionProps {
   containerStyle?: React.CSSProperties;
   limit?: number;
   heading?: string;
+  topic?: BlogHomeTopic;
   showEmpty?: boolean;
 }
 
+interface TrendingTickerTool {
+  id: string;
+  label: string;
+}
+
+const TRENDING_TICKER_TOOLS: readonly TrendingTickerTool[] = [
+  { id: 'claude', label: 'Claude' },
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'gemini', label: 'Gemini' },
+  { id: 'chatgpt', label: 'ChatGPT / Codex' },
+  { id: 'lovable', label: 'Lovable' },
+  { id: 'bolt', label: 'Bolt' },
+  { id: 'v0', label: 'v0' },
+  { id: 'windsurf', label: 'Windsurf' },
+  { id: 'replit', label: 'Replit' },
+  { id: 'grok', label: 'Grok' },
+];
+
 const AUTO_REFRESH_MS = 30 * 60 * 1000;
+const FEED_POOL_LIMIT = 60;
+
+const GAME_NEWS_RE =
+  /\b(game|games|gaming|gamer|gameplay|gamedev|arcade|shooter|rpg|3d|phaser|unity|godot|three\.js|webgl|canvas|multiplayer|console|steam|nintendo|playstation|xbox|ai game|indian game|marvel|esport|indie)\b/i;
+
+const APP_NEWS_RE =
+  /\b(app|apps|web app|saas|frontend|dashboard|react|tailwind|typescript|javascript|css|html|ui|ux|web cod|builder|vibe cod|tool|tools|workflow|agent|agentic|mcp|api|sdk|ide|cursor|claude|gemini|chatgpt|codex|lovable|bolt|v0|windsurf|replit|copilot|productivity|prompt|prompting)\b/i;
+
+function selectStoriesForTopic(
+  items: BlogPostSummary[],
+  topic: BlogHomeTopic,
+  limit: number
+): BlogPostSummary[] {
+  if (topic === 'all' || items.length === 0) return items.slice(0, limit);
+  const matcher = topic === 'games' ? GAME_NEWS_RE : APP_NEWS_RE;
+  const matched: BlogPostSummary[] = [];
+  const rest: BlogPostSummary[] = [];
+  for (const item of items) {
+    const hay = `${item.title} ${item.excerpt} ${item.category} ${item.tags.join(' ')}`;
+    if (matcher.test(hay)) {
+      matched.push(item);
+    } else {
+      rest.push(item);
+    }
+  }
+  const combined = [...matched, ...rest];
+  return combined.slice(0, limit);
+}
 
 export function BlogHomeSection({
   onOpenBlog,
   onOpenPost,
   containerStyle,
-  limit = 3,
+  limit = 4,
   heading = 'Latest Stories',
+  topic = 'all',
   showEmpty = false,
 }: BlogHomeSectionProps) {
-  const [stories, setStories] = useState<BlogPostSummary[]>(() => getInstantBlogFeedSummaries(limit).items);
-  const [liveCount, setLiveCount] = useState(() => getInstantBlogFeedSummaries(limit).liveCount);
-  const [loaded, setLoaded] = useState(() => getInstantBlogFeedSummaries(limit).items.length > 0);
+  const [pool, setPool] = useState<BlogPostSummary[]>(
+    () => getInstantBlogFeedSummaries(FEED_POOL_LIMIT).items
+  );
+  const [liveCount, setLiveCount] = useState(
+    () => getInstantBlogFeedSummaries(FEED_POOL_LIMIT).liveCount
+  );
+  const [loaded, setLoaded] = useState(
+    () => getInstantBlogFeedSummaries(FEED_POOL_LIMIT).items.length > 0
+  );
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
-  const [headlineIndex, setHeadlineIndex] = useState(0);
-  const [headlinePaused, setHeadlinePaused] = useState(false);
 
-  const loadFeed = useCallback(
-    async (forceRefresh = false) => {
-      if (forceRefresh) setRefreshing(true);
-      try {
-        const result = await fetchBlogFeedSummaries(limit, {
-          includeNews: true,
-          forceRefresh,
-          onUpdate: (partial) => {
-            setStories(partial.items);
-            setLiveCount(partial.liveCount);
-            setLoaded(true);
-          },
-        });
-        setStories(result.items);
-        setLiveCount(result.liveCount);
-        setLoaded(true);
-      } finally {
-        setRefreshing(false);
-      }
-    },
-    [limit]
-  );
+  const loadFeed = useCallback(async (forceRefresh = false) => {
+    if (forceRefresh) setRefreshing(true);
+    try {
+      const result = await fetchBlogFeedSummaries(FEED_POOL_LIMIT, {
+        includeNews: true,
+        forceRefresh,
+        onUpdate: (partial) => {
+          setPool(partial.items);
+          setLiveCount(partial.liveCount);
+          setLoaded(true);
+        },
+      });
+      setPool(result.items);
+      setLiveCount(result.liveCount);
+      setLoaded(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     void loadFeed(false);
@@ -69,24 +122,34 @@ export function BlogHomeSection({
     };
   }, [loadFeed]);
 
-  useEffect(() => {
-    if (stories.length <= 1 || headlinePaused) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setHeadlineIndex((prev) => (prev + 1) % stories.length);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [stories.length, headlinePaused]);
+  const stories = useMemo(() => selectStoriesForTopic(pool, topic, limit), [pool, topic, limit]);
+  const tickerStories = useMemo(
+    () => selectStoriesForTopic(pool, topic, Math.max(limit, 8)),
+    [pool, topic, limit]
+  );
+
+  const { marqueeItems, marqueeHalfCount } = useMemo(() => {
+    if (tickerStories.length === 0) return { marqueeItems: [], marqueeHalfCount: 0 };
+    const sequence: Array<
+      | { kind: 'post'; key: string; post: BlogPostSummary }
+      | { kind: 'tool'; key: string; tool: TrendingTickerTool }
+    > = [];
+    tickerStories.forEach((post, idx) => {
+      sequence.push({ kind: 'post', key: `post-${post.id}`, post });
+      const tool = TRENDING_TICKER_TOOLS[idx % TRENDING_TICKER_TOOLS.length];
+      sequence.push({ kind: 'tool', key: `tool-${tool.id}-${idx}`, tool });
+    });
+    return {
+      marqueeItems: [...sequence, ...sequence],
+      marqueeHalfCount: sequence.length,
+    };
+  }, [tickerStories]);
 
   if (!loaded || (!showEmpty && stories.length === 0)) {
     return null;
   }
 
-  const isExpanded = limit > 3;
-  const activeHeadlineIdx = stories.length > 0 ? headlineIndex % stories.length : 0;
-  const activeHeadline = stories[activeHeadlineIdx] ?? null;
+  const isExpanded = limit > 4;
 
   return (
     <section
@@ -119,7 +182,10 @@ export function BlogHomeSection({
                 disabled={refreshing}
                 className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8] hover:text-[#0A0F1D] dark:hover:text-white transition-colors disabled:opacity-60 whitespace-nowrap"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
                 <span>{refreshing ? 'Updating...' : 'Refresh'}</span>
               </button>
             )}
@@ -138,58 +204,70 @@ export function BlogHomeSection({
           </div>
         </div>
 
-        {activeHeadline && (
+        {/* Slowly moving single-line headline ticker with high-contrast trending AI tool logos */}
+        {marqueeItems.length > 0 && (
           <div
-            aria-label="Trending blog headline"
-            onMouseEnter={() => setHeadlinePaused(true)}
-            onMouseLeave={() => setHeadlinePaused(false)}
-            onFocus={() => setHeadlinePaused(true)}
-            onBlur={() => setHeadlinePaused(false)}
-            className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] dark:border-white/[0.1] bg-[#F8FAFC] dark:bg-[#0B1221] px-3 py-2"
+            aria-label={
+              topic === 'games'
+                ? 'Latest game headlines and AI tools'
+                : topic === 'apps'
+                  ? 'Latest app headlines and AI tools'
+                  : 'Latest blog headlines and AI tools'
+            }
+            className="group/ticker mb-5 overflow-hidden rounded-full border border-[#E2E8F0] dark:border-white/[0.1] bg-[#F8FAFC] dark:bg-[#0B1221] py-2"
           >
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF3C7] dark:bg-[#F59E0B]/15 text-[#B45309] dark:text-[#FBBF24] text-[10.5px] font-bold uppercase tracking-[0.08em] shrink-0">
-              <Flame className="w-3 h-3" aria-hidden="true" />
-              <span>Trending</span>
-            </span>
-            <a
-              key={activeHeadline.id}
-              href={getBlogPostPath(activeHeadline.slug)}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                onOpenPost(activeHeadline.slug);
-              }}
-              className="min-w-0 flex-1 flex items-center gap-2 group focus:outline-none focus-visible:underline"
-            >
-              <span className="truncate text-[12.5px] font-semibold text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#FBBF24] transition-colors">
-                {activeHeadline.title}
-              </span>
-              <span className="hidden md:inline-block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] shrink-0 whitespace-nowrap">
-                {activeHeadline.sourceName ?? activeHeadline.category}
-              </span>
-            </a>
-            {stories.length > 1 && (
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  aria-label="Previous trending story"
-                  onClick={() =>
-                    setHeadlineIndex((prev) => (prev - 1 + stories.length) % stories.length)
-                  }
-                  className="p-1 rounded-md text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white hover:bg-[#E2E8F0]/70 dark:hover:bg-white/[0.08] transition-colors"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next trending story"
-                  onClick={() => setHeadlineIndex((prev) => (prev + 1) % stories.length)}
-                  className="p-1 rounded-md text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white hover:bg-[#E2E8F0]/70 dark:hover:bg-white/[0.08] transition-colors"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
+            <div className="animate-headline-marquee-slow items-center whitespace-nowrap motion-reduce:overflow-x-auto motion-reduce:no-scrollbar motion-reduce:w-full">
+              {marqueeItems.map((entry, idx) => {
+                const isClone = idx >= marqueeHalfCount;
+                return (
+                  <span
+                    key={`${entry.key}-${idx}`}
+                    aria-hidden={isClone ? true : undefined}
+                    className="inline-flex items-center shrink-0"
+                  >
+                    {entry.kind === 'post' ? (
+                      <a
+                        href={getBlogPostPath(entry.post.slug)}
+                        tabIndex={isClone ? -1 : undefined}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                          e.preventDefault();
+                          onOpenPost(entry.post.slug);
+                        }}
+                        className="inline-flex items-center gap-2 px-4 text-[12.5px] font-semibold text-[#0A0F1D] dark:text-white hover:text-[#1D4ED8] dark:hover:text-[#FBBF24] transition-colors whitespace-nowrap"
+                      >
+                        <span>{entry.post.title}</span>
+                        {(entry.post.sourceName || entry.post.category) && (
+                          <span className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                            {entry.post.sourceName ?? entry.post.category}
+                          </span>
+                        )}
+                      </a>
+                    ) : (
+                      <a
+                        href="/blog"
+                        tabIndex={isClone ? -1 : undefined}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                          e.preventDefault();
+                          onOpenBlog();
+                        }}
+                        className="inline-flex items-center gap-1.5 mx-3 px-2.5 py-0.5 rounded-full border border-[#E2E8F0] dark:border-white/25 bg-white dark:bg-[#1E293B] text-[11.5px] font-semibold text-[#0A0F1D] dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-none hover:border-[#38BDF8] hover:text-[#1D4ED8] dark:hover:text-[#7DD3FC] transition-colors whitespace-nowrap"
+                      >
+                        <ToolEmblem id={entry.tool.id} colorMode="brand" className="w-3.5 h-3.5 shrink-0" />
+                        <span>{entry.tool.label}</span>
+                      </a>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className="text-[#CBD5E1] dark:text-[#334155] text-xs select-none"
+                    >
+                      •
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -203,19 +281,23 @@ export function BlogHomeSection({
           <div
             className={
               isExpanded
-                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
-                : 'flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:pb-0'
+                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'
+                : 'flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4 md:overflow-visible md:pb-0'
             }
           >
             {stories.map((post) => {
               const href = getBlogPostPath(post.slug);
+              const imgSrc =
+                post.coverImage && !brokenImages[post.id]
+                  ? post.coverImage
+                  : pickFallbackBlogCoverImage(post);
               return (
                 <article
                   key={post.id}
                   className={
                     isExpanded
-                      ? 'group flex flex-col rounded-xl border border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#0B1221] overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#CBD5E1] dark:hover:border-white/[0.2]'
-                      : 'group snap-start shrink-0 w-[72vw] max-w-[270px] md:w-auto md:max-w-none flex flex-col rounded-xl border border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#0B1221] overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#CBD5E1] dark:hover:border-white/[0.2]'
+                      ? 'group rounded-2xl border border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#0B1221] overflow-hidden hover:border-[#94A3B8] dark:hover:border-white/[0.25] transition-colors'
+                      : 'group snap-start shrink-0 w-[72vw] max-w-[270px] md:w-auto md:max-w-none rounded-2xl border border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#0B1221] overflow-hidden hover:border-[#94A3B8] dark:hover:border-white/[0.25] transition-colors'
                   }
                 >
                   <a
@@ -225,55 +307,41 @@ export function BlogHomeSection({
                       e.preventDefault();
                       onOpenPost(post.slug);
                     }}
-                    className="flex flex-col h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] rounded-xl"
+                    className="flex flex-col h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] rounded-2xl"
                   >
-                    <div className="relative aspect-[16/9] w-full bg-[#F1F5F9] dark:bg-[#0F172A] overflow-hidden">
-                      {post.coverImage && !brokenImages[post.id] ? (
-                        <img
-                          src={post.coverImage}
-                          alt={post.coverImageAlt || post.title}
-                          width={480}
-                          height={270}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setBrokenImages((prev) => (prev[post.id] ? prev : { ...prev, [post.id]: true }))
-                          }
-                          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#020B24] flex flex-col items-center justify-center gap-0.5 px-3 text-center">
-                          <span className="font-display text-xs font-bold tracking-tight text-white/90">
-                            {post.category}
-                          </span>
-                          <span className="text-[10px] font-medium text-[#7DD3FC]">
-                            {post.sourceName ?? post.authorName}
-                          </span>
-                        </div>
-                      )}
+                    <div className="w-full h-[132px] bg-[#0F172A] overflow-hidden">
+                      <img
+                        src={imgSrc}
+                        alt={post.coverImageAlt || post.title}
+                        width={600}
+                        height={400}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setBrokenImages((prev) =>
+                            prev[post.id] ? prev : { ...prev, [post.id]: true }
+                          )
+                        }
+                        className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                      />
                     </div>
-                    <div className="p-3 flex flex-col gap-1.5 flex-1">
-                      <div className="flex items-center justify-between gap-2 text-[10.5px] font-medium text-[#64748B] dark:text-[#94A3B8]">
-                        <span className="font-semibold text-[#1D4ED8] dark:text-[#7DD3FC] truncate">
-                          {post.category}
-                          {post.sourceName ? ` · ${post.sourceName}` : ''}
+                    <div className="px-3 pt-2.5 pb-3 flex flex-col gap-1.5 flex-1">
+                      <h3 className="font-display text-[13.5px] font-semibold tracking-[-0.015em] leading-[1.35] text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#7DD3FC] transition-colors line-clamp-2">
+                        {post.title}
+                      </h3>
+                      <div className="mt-auto pt-0.5 flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        <span className="truncate font-medium">
+                          {post.sourceName ?? post.category}
                         </span>
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
                           <Clock className="w-2.5 h-2.5" aria-hidden="true" />
                           {post.publishedAt && post.sourceName
                             ? formatBlogDate(post.publishedAt)
-                            : `${post.readingTimeMinutes} min`}
+                            : `${post.readingTimeMinutes} min read`}
                         </span>
                       </div>
-                      <h3 className="font-display text-[13.5px] sm:text-[14px] font-bold tracking-[-0.015em] leading-snug text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#FBBF24] transition-colors line-clamp-2">
-                        {post.title}
-                      </h3>
-                      {isExpanded && post.excerpt && (
-                        <p className="text-[12px] leading-snug text-[#475569] dark:text-[#94A3B8] line-clamp-2">
-                          {post.excerpt}
-                        </p>
-                      )}
                     </div>
                   </a>
                 </article>

@@ -135,27 +135,27 @@ export function BottomDock({
       {/* Mobile-only dark liquid glass bar that smoothly morphs into a compact pill on scroll down and returns with a slight delay on scroll up or on tap */}
       <div className="md:hidden pointer-events-auto relative flex justify-center w-full max-w-full">
         <div
-          className={`relative isolate overflow-hidden bg-gradient-to-b from-[#0B162C]/94 via-[#060E1F]/96 to-[#030712]/98 backdrop-blur-[32px] backdrop-saturate-[200%] border border-white/22 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.75),0_6px_18px_-4px_rgba(0,0,0,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.28),inset_0_-1px_1px_rgba(125,211,252,0.16)] transition-[width,height,border-radius,transform,box-shadow] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-[width,height] ${
+          className={`relative isolate overflow-hidden bg-[#050A16]/86 backdrop-blur-[28px] backdrop-saturate-[180%] border border-white/18 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.64),0_6px_18px_-4px_rgba(0,0,0,0.38),inset_0_1px_0.5px_rgba(255,255,255,0.26),inset_0_-1px_0.5px_rgba(255,255,255,0.08)] transition-[width,height,border-radius,transform,box-shadow] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-[width,height] ${
             mobileCollapsed
-              ? 'w-[148px] h-[46px] rounded-full duration-[420ms] active:scale-95'
-              : 'w-[min(368px,calc(100vw-1rem))] h-[68px] rounded-[30px] duration-[500ms]'
+              ? 'w-[132px] h-[42px] rounded-full duration-[420ms] active:scale-95'
+              : 'w-[min(324px,calc(100vw-1.5rem))] h-[58px] rounded-[29px] duration-[500ms]'
           }`}
         >
           {/* Specular liquid glass top curve & hairline reflection */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[48%] rounded-t-[inherit] bg-gradient-to-b from-white/[0.14] via-white/[0.03] to-transparent"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[46%] rounded-t-[inherit] bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-7 top-0 h-px bg-gradient-to-r from-transparent via-white/75 to-transparent"
+            className="pointer-events-none absolute inset-x-7 top-0 h-px bg-gradient-to-r from-transparent via-white/55 to-transparent"
           />
 
           {/* Expanded 4-tab mobile navigation */}
           <nav
             aria-label="Mobile quick bar"
             aria-hidden={mobileCollapsed}
-            className={`absolute inset-0 flex items-center justify-between gap-0.5 px-1.5 py-1.5 transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            className={`absolute inset-0 flex items-center justify-between gap-0 px-1 py-1 transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
               mobileCollapsed
                 ? 'opacity-0 scale-90 pointer-events-none'
                 : 'opacity-100 scale-100 delay-75'
@@ -180,14 +180,14 @@ export function BottomDock({
                     else onSelectFilter(item.id);
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-[56px] px-1 rounded-[24px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC]/70 ${
+                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-[50px] px-0.5 rounded-[24px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/70 ${
                     isActive
-                      ? 'bg-white/[0.18] text-white ring-1 ring-white/35 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_6px_16px_-6px_rgba(0,0,0,0.55)]'
-                      : 'text-white/88 hover:text-white hover:bg-white/[0.1] active:scale-95'
+                      ? 'bg-white/[0.18] text-white ring-1 ring-white/35 shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_6px_16px_-6px_rgba(0,0,0,0.45)]'
+                      : 'text-white/80 hover:text-white hover:bg-white/[0.1] active:scale-95'
                   }`}
                 >
-                  <Icon className={`w-[19px] h-[19px] shrink-0 ${isActive ? 'text-[#BCE6FF]' : ''}`} />
-                  <span className="text-[10.5px] min-[375px]:text-[11px] font-semibold leading-[1.2] tracking-[-0.01em] whitespace-nowrap pb-px">
+                  <Icon className={`w-[17px] h-[17px] shrink-0 ${isActive ? 'text-[#7DD3FC]' : ''}`} />
+                  <span className="text-[10px] font-semibold leading-[1.15] tracking-[-0.01em] whitespace-nowrap">
                     {item.label}
                   </span>
                 </button>
@@ -202,7 +202,7 @@ export function BottomDock({
             aria-hidden={!mobileCollapsed}
             onClick={() => setCollapsed(false)}
             aria-label={`Expand navigation bar (${activeItem.label} active)`}
-            className={`absolute inset-0 z-10 inline-flex items-center justify-center gap-2 px-4 text-white transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC]/70 rounded-full ${
+            className={`absolute inset-0 z-10 inline-flex items-center justify-center gap-2 px-4 text-white transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/70 rounded-full ${
               mobileCollapsed
                 ? 'opacity-100 scale-100 delay-100 pointer-events-auto'
                 : 'opacity-0 scale-105 pointer-events-none'
@@ -212,28 +212,28 @@ export function BottomDock({
             <span className="text-[12.5px] font-semibold tracking-[-0.01em] whitespace-nowrap">
               {activeItem.label}
             </span>
-            <ChevronUp className="w-3.5 h-3.5 text-white/80 shrink-0" />
+            <ChevronUp className="w-3.5 h-3.5 text-white/75 shrink-0" />
           </button>
         </div>
       </div>
 
-      {/* Tablet & Desktop Apple-inspired Dark Liquid Glass Floating Nav Bar */}
+      {/* Tablet & Desktop Dark Liquid Glass Floating Nav Bar */}
       <nav
         aria-label="Desktop quick bar"
-        className="hidden md:flex pointer-events-auto relative isolate items-center gap-1.5 lg:gap-2 p-2 px-2.5 lg:px-3 rounded-[36px] overflow-hidden bg-gradient-to-b from-[#0B162C]/92 via-[#060E1F]/94 to-[#030712]/96 backdrop-blur-[36px] backdrop-saturate-[210%] border border-white/24 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.72),0_6px_20px_-6px_rgba(0,0,0,0.42),inset_0_1.5px_1px_rgba(255,255,255,0.34),inset_0_-1px_1px_rgba(125,211,252,0.18),inset_0_0_24px_rgba(255,255,255,0.04)] max-w-full"
+        className="hidden md:flex pointer-events-auto relative isolate items-center gap-0.5 lg:gap-1 p-1.5 px-2 rounded-[30px] overflow-hidden bg-[#050A16]/86 backdrop-blur-[30px] backdrop-saturate-[180%] border border-white/18 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.64),0_6px_20px_-6px_rgba(0,0,0,0.38),inset_0_1px_0.5px_rgba(255,255,255,0.26),inset_0_-1px_0.5px_rgba(255,255,255,0.08)] max-w-full"
       >
         {/* Specular liquid glass top curve & bounce */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[50%] rounded-t-[inherit] bg-gradient-to-b from-white/[0.15] via-white/[0.04] to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[48%] rounded-t-[inherit] bg-gradient-to-b from-white/[0.09] via-white/[0.02] to-transparent"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/60 to-transparent"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-12 bottom-0 h-px bg-gradient-to-r from-transparent via-[#93C5FD]/45 to-transparent"
+          className="pointer-events-none absolute inset-x-12 bottom-0 h-px bg-gradient-to-r from-transparent via-[#93C5FD]/40 to-transparent"
         />
 
         {NAV_ITEMS.map((item) => {
@@ -255,14 +255,14 @@ export function BottomDock({
                 else onSelectFilter(item.id);
               }}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative z-10 flex flex-col items-center justify-center gap-0.5 w-[88px] lg:w-[96px] h-[52px] rounded-[26px] transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC]/70 ${
+              className={`relative z-10 flex flex-col items-center justify-center gap-0.5 w-[72px] lg:w-[78px] h-[44px] rounded-[22px] transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/70 ${
                 isActive
-                  ? 'bg-white/[0.18] text-white ring-1 ring-white/38 shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_16px_-6px_rgba(0,0,0,0.55)]'
-                  : 'text-white/88 hover:text-white hover:bg-white/[0.1] active:scale-95'
+                  ? 'bg-white/[0.18] text-white ring-1 ring-white/38 shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_16px_-6px_rgba(0,0,0,0.45)]'
+                  : 'text-white/82 hover:text-white hover:bg-white/[0.1] active:scale-95'
               }`}
             >
-              <Icon className={`w-[18px] h-[18px] ${isActive ? 'text-[#BCE6FF]' : ''}`} />
-              <span className="text-[11px] font-semibold leading-none tracking-[-0.01em]">
+              <Icon className={`w-[16px] h-[16px] ${isActive ? 'text-[#7DD3FC]' : ''}`} />
+              <span className="text-[10.5px] font-semibold leading-none tracking-[-0.01em]">
                 {item.label}
               </span>
             </button>
@@ -271,17 +271,17 @@ export function BottomDock({
 
         <span
           aria-hidden="true"
-          className="relative z-10 w-px h-8 bg-white/20 mx-0.5 shrink-0"
+          className="relative z-10 w-px h-6 bg-white/20 mx-0.5 shrink-0"
         />
 
-        {/* Crisp solid white "+ Submit Prompt" button with dark text & plus icon */}
+        {/* Crisp white "+ Submit" button */}
         <button
           type="button"
           onClick={onOpenSubmit}
-          className="relative z-10 inline-flex items-center justify-center gap-2 px-5 h-[50px] rounded-[25px] bg-white hover:bg-[#F1F5F9] active:scale-95 text-[#090D16] text-[13px] font-bold tracking-[-0.01em] shadow-[0_8px_22px_-8px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,1)] transition-all duration-200 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+          className="relative z-10 inline-flex items-center justify-center gap-1.5 px-4 h-[44px] rounded-[22px] bg-white hover:bg-[#F1F5F9] active:scale-95 text-[#090D16] text-[12.5px] font-bold tracking-[-0.01em] shadow-[0_8px_22px_-8px_rgba(0,0,0,0.4)] transition-all duration-200 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/80"
         >
-          <Plus className="w-4 h-4 text-[#090D16] shrink-0" strokeWidth={2.6} />
-          <span>Submit Prompt</span>
+          <Plus className="w-3.5 h-3.5 text-[#090D16] shrink-0" strokeWidth={2.6} />
+          <span>Submit</span>
         </button>
       </nav>
     </div>

@@ -189,18 +189,7 @@ export function ShowcaseSection({
       if (!g) continue;
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
-    const isPlayable = (p: ShowcaseProject) =>
-      Boolean(p.websiteUrl?.trim()) || Boolean(p.demoKey);
-    const entries = Array.from(counts.entries()).map(([name, count]): [string, number] => {
-      if (name === 'Marvel') {
-        const allMarvel = scope.filter((p) => (p.genre?.trim() ?? '') === 'Marvel');
-        const playable = allMarvel.filter(isPlayable).length;
-        const upcoming = Math.min(2, allMarvel.filter((p) => !isPlayable(p)).length);
-        return [name, playable + upcoming];
-      }
-      return [name, count];
-    });
-    return entries
+    return Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 14)
       .map(([name, count]) => ({ name, count }));
@@ -306,13 +295,6 @@ export function ShowcaseSection({
           list = [...pinned, ...list.filter((p) => !seen.has(p.id))];
         }
       }
-    }
-    if (genreFilter === 'Marvel') {
-      const isPlayable = (p: ShowcaseProject) =>
-        Boolean(p.websiteUrl?.trim()) || Boolean(p.demoKey);
-      const playable = list.filter(isPlayable);
-      const upcoming = list.filter((p) => !isPlayable(p)).slice(0, 2);
-      return [...playable, ...upcoming];
     }
     return list;
   }, [projects, category, genreFilter, collectionFilter, toolFilter, normalizedQuery, sortMode, featuredIds]);
