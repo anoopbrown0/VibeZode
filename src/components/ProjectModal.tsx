@@ -593,7 +593,9 @@ export function ProjectModal({
                 </>
               )}
 
-              {externalUrl && (
+              {externalUrl &&
+                ((project.demoKey && mode === 'interactive') ||
+                  galleryItems[0]?.type === 'video') && (
                 <a
                   href={externalUrl}
                   target="_blank"
@@ -611,7 +613,7 @@ export function ProjectModal({
                     </>
                   ) : (
                     <>
-                      <span>Open Live Site</span>
+                      <span>Open App</span>
                       <ExternalLink className="w-4 h-4 shrink-0" />
                     </>
                   )}

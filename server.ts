@@ -1229,6 +1229,492 @@ async function startServer() {
     next();
   });
 
+  // Auto-updating live AI, prompting, and gaming news feed (allowlisted HTTPS RSS/Atom only, 30-min cache)
+  const LIVE_NEWS_FEEDS: Array<{ url: string; sourceName: string; defaultCategory: string }> = [
+    { url: 'https://techcrunch.com/category/artificial-intelligence/feed/', sourceName: 'TechCrunch', defaultCategory: 'AI Games' },
+    { url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', sourceName: 'The Verge', defaultCategory: 'AI Games' },
+    { url: 'https://hnrss.org/newest?q=AI+game+OR+prompting&count=12', sourceName: 'Hacker News', defaultCategory: 'AI Prompts' },
+    { url: 'https://feeds.arstechnica.com/arstechnica/technology-lab', sourceName: 'Ars Technica', defaultCategory: 'Gaming' },
+  ];
+  interface CachedLiveNewsItem {
+    id: string;
+    slug: string;
+    title: string;
+    excerpt: string;
+    content: string;
+    category: string;
+    tags: string[];
+    coverImage?: string;
+    coverImageAlt: string;
+    authorName: string;
+    sourceName: string;
+    externalUrl: string;
+    publishedAt?: string;
+    readingTimeMinutes: number;
+  }
+  let cachedLiveNews: { ts: number; items: CachedLiveNewsItem[]; updatedAt: string } | null = null;
+  const LIVE_NEWS_TTL_MS = 30 * 60 * 1000;
+
+  const stripXmlTags = (raw: string): string =>
+    raw
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#8217;/g, "'")
+      .replace(/&#8220;|&#8221;/g, '"')
+      .replace(/&#8211;|&#8212;/g, '–')
+      .replace(/&#8230;/g, '...')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const pickXmlTag = (block: string, tag: string): string => {
+    const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i'));
+    return m ? stripXmlTags(m[1]) : '';
+  };
+
+  const extractFeedParagraphs = (rawHtml: string): string[] => {
+    const unwrapped = rawHtml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+    const matches = unwrapped.match(/<p[^>]*>[\s\S]*?<\/p>/gi);
+    if (matches && matches.length > 0) {
+      return matches
+        .map((p) => stripXmlTags(p))
+        .map((p) =>
+          p
+            .replace(/Article URL:\s*\S+/gi, '')
+            .replace(/Comments URL:\s*\S+/gi, '')
+            .replace(/Points:\s*\d+/gi, '')
+            .replace(/#\s*Comments:\s*\d+/gi, '')
+            .trim()
+        )
+        .filter((p) => p.length >= 25 && !/^read more\b/i.test(p))
+        .slice(0, 10);
+    }
+    const plain = stripXmlTags(unwrapped)
+      .replace(/Article URL:\s*\S+/gi, '')
+      .replace(/Comments URL:\s*\S+/gi, '')
+      .replace(/Points:\s*\d+/gi, '')
+      .replace(/#\s*Comments:\s*\d+/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return plain.length >= 25 ? [plain] : [];
+  };
+
+  const decodeUrlEntities = (raw: string): string =>
+    raw
+      .replace(/&#0*38;|&#x0*26;|&amp;/gi, '&')
+      .trim();
+
+  const pickAtomLink = (block: string): string => {
+    const attrMatch = block.match(/<link[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*\/?>/i);
+    if (attrMatch) return decodeUrlEntities(attrMatch[1]);
+    const textLink = pickXmlTag(block, 'link');
+    return /^https?:\/\//i.test(textLink) ? decodeUrlEntities(textLink) : '';
+  };
+
+  const pickFeedImage = (block: string): string | undefined => {
+    const media = block.match(/<(?:media:content|media:thumbnail|enclosure)[^>]+url=["'](https:\/\/[^"']+)["'][^>]*\/?>/i);
+    if (media && /\.(?:jpe?g|png|webp|avif)(?:\?|$)/i.test(media[1])) {
+      return decodeUrlEntities(media[1]);
+    }
+    const imgInHtml = block.match(/<img[^>]+src=["'](https:\/\/[^"']+)["']/i);
+    if (imgInHtml) return decodeUrlEntities(imgInHtml[1]);
+    return undefined;
+  };
+
+  const classifyNewsCategory = (title: string, excerpt: string, fallback: string): string => {
+    const hay = `${title} ${excerpt}`.toLowerCase();
+    if (/\b(prompt|prompting|vibe cod|coding agent|cursor|claude code)\b/.test(hay)) return 'AI Prompts';
+    if (/\b(game|gaming|unity|unreal|three\.js|webgl|steam|nintendo|playstation|xbox|esports)\b/.test(hay)) {
+      return /\bai\b/.test(hay) ? 'AI Games' : 'Gaming';
+    }
+    if (/\b(tutorial|guide|how to|learn)\b/.test(hay)) return 'Tutorials';
+    return fallback;
+  };
+
+  const slugFromTitle = (title: string): string =>
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 72) || 'ai-news';
+
+  async function fetchSingleFeed(feed: { url: string; sourceName: string; defaultCategory: string }): Promise<CachedLiveNewsItem[]> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const resp = await fetch(feed.url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'VibeZode-NewsReader/1.0 (+https://vibezode.com)' },
+      });
+      if (!resp.ok) return [];
+      const xml = await resp.text();
+      const blocks = xml.match(/<(?:item|entry)(?:\s[^>]*)?>[\s\S]*?<\/(?:item|entry)>/gi) ?? [];
+      const items: CachedLiveNewsItem[] = [];
+      for (const block of blocks.slice(0, 6)) {
+        const title = pickXmlTag(block, 'title').slice(0, 140);
+        const externalUrl = pickAtomLink(block);
+        if (!title || !/^https?:\/\//i.test(externalUrl)) continue;
+        const rawBlockMatch =
+          block.match(/<content:encoded(?:\s[^>]*)?>([\s\S]*?)<\/content:encoded>/i) ||
+          block.match(/<content(?:\s[^>]*)?>([\s\S]*?)<\/content>/i) ||
+          block.match(/<description(?:\s[^>]*)?>([\s\S]*?)<\/description>/i) ||
+          block.match(/<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>/i);
+        const paragraphs = rawBlockMatch ? extractFeedParagraphs(rawBlockMatch[1]) : [];
+        const lead = paragraphs[0] ?? '';
+        const excerpt = lead.length >= 16
+          ? (lead.length > 180 ? `${lead.slice(0, 177).trim()}...` : lead)
+          : `Latest coverage from ${feed.sourceName} on AI, prompting, and gaming.`;
+        const pubRaw = pickXmlTag(block, 'pubDate') || pickXmlTag(block, 'updated') || pickXmlTag(block, 'published');
+        const parsedTs = pubRaw ? Date.parse(pubRaw) : NaN;
+        const publishedAt = Number.isFinite(parsedTs) ? new Date(parsedTs).toISOString() : undefined;
+        const category = classifyNewsCategory(title, excerpt, feed.defaultCategory);
+        const coverImage = pickFeedImage(block);
+
+        const bodyParts: string[] = [];
+        bodyParts.push('## Summary');
+        if (paragraphs.length > 0) {
+          for (const para of paragraphs) bodyParts.push(para);
+        } else {
+          bodyParts.push(
+            `This headline was pulled automatically from **${feed.sourceName}** as part of VibeZode's live ${category} digest.`
+          );
+        }
+        bodyParts.push('## Why It Matters for Builders & Gamers');
+        bodyParts.push(
+          'Advances in AI models, prompting workflows, and real-time rendering directly shape how creators prototype playable browser games, interactive apps, and responsive mechanics. Check back regularly as VibeZode refreshes its blog feed automatically.'
+        );
+        bodyParts.push(`## Source`);
+        bodyParts.push(`Originally reported by **${feed.sourceName}**. [View original reference](${externalUrl})`);
+
+        const content = bodyParts.join('\n\n');
+        const words = content.trim().split(/\s+/).filter(Boolean).length;
+        const readingTimeMinutes = Math.max(2, Math.min(12, Math.ceil(words / 200)));
+
+        items.push({
+          id: `live-${feed.sourceName.toLowerCase().replace(/\s+/g, '-')}-${slugFromTitle(title).slice(0, 32)}`,
+          slug: slugFromTitle(title),
+          title,
+          excerpt,
+          content,
+          category,
+          tags: ['AI News', feed.sourceName, category],
+          ...(coverImage ? { coverImage } : {}),
+          coverImageAlt: `${title} (${feed.sourceName})`,
+          authorName: feed.sourceName,
+          sourceName: feed.sourceName,
+          externalUrl,
+          ...(publishedAt ? { publishedAt } : {}),
+          readingTimeMinutes,
+        });
+      }
+      return items;
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  let liveNewsInFlight: Promise<{ items: CachedLiveNewsItem[]; updatedAt: string }> | null = null;
+
+  async function refreshLiveNews(): Promise<{ items: CachedLiveNewsItem[]; updatedAt: string }> {
+    if (liveNewsInFlight) return liveNewsInFlight;
+    liveNewsInFlight = (async () => {
+      const settled = await Promise.allSettled(LIVE_NEWS_FEEDS.map((f) => fetchSingleFeed(f)));
+      const seenUrls = new Set<string>();
+      const combined: CachedLiveNewsItem[] = [];
+      for (const r of settled) {
+        if (r.status !== 'fulfilled') continue;
+        for (const item of r.value) {
+          const key = item.externalUrl.replace(/\/+$/, '').toLowerCase();
+          if (seenUrls.has(key)) continue;
+          seenUrls.add(key);
+          combined.push(item);
+        }
+      }
+      combined.sort((a, b) => {
+        const ta = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+        const tb = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+        return tb - ta;
+      });
+      const top = combined.slice(0, 12);
+      const updatedAt = new Date().toISOString();
+      if (top.length > 0 || !cachedLiveNews) {
+        cachedLiveNews = { ts: Date.now(), items: top, updatedAt };
+      }
+      return { items: cachedLiveNews.items, updatedAt: cachedLiveNews.updatedAt };
+    })().finally(() => {
+      liveNewsInFlight = null;
+    });
+    return liveNewsInFlight;
+  }
+
+  // Warm the live blog news cache in the background on server startup so the first visitor is instant
+  void refreshLiveNews();
+
+  app.get('/api/blog/news', async (req: Request, res: Response) => {
+    const forceRefresh = req.query.refresh === '1';
+    const isFresh = cachedLiveNews && Date.now() - cachedLiveNews.ts < LIVE_NEWS_TTL_MS;
+
+    if (!forceRefresh && cachedLiveNews) {
+      if (!isFresh) {
+        // Stale-while-revalidate: respond immediately and refresh in background
+        void refreshLiveNews();
+      }
+      res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=3600');
+      res.json({
+        items: cachedLiveNews.items,
+        updatedAt: cachedLiveNews.updatedAt,
+        source: cachedLiveNews.items.length > 0 ? 'live' : 'unavailable',
+      });
+      return;
+    }
+
+    const result = await refreshLiveNews();
+    res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=3600');
+    res.json({
+      items: result.items,
+      updatedAt: result.updatedAt,
+      source: result.items.length > 0 ? 'live' : 'unavailable',
+    });
+  });
+
+  // SSRF-safe full article reader for allowlisted live news items ONLY (lookup by slug from cachedLiveNews)
+  interface CachedFullArticle {
+    ts: number;
+    content: string;
+    readingTimeMinutes: number;
+    externalUrl: string;
+    sourceName: string;
+    fullLoaded: boolean;
+  }
+  const fullArticleCache = new Map<string, CachedFullArticle>();
+  const fullArticleInFlight = new Map<string, Promise<CachedFullArticle | null>>();
+  const FULL_ARTICLE_TTL_MS = 60 * 60 * 1000;
+
+  const isDisallowedHost = (hostname: string): boolean => {
+    const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      h === 'localhost' ||
+      h === '0.0.0.0' ||
+      h.endsWith('.local') ||
+      h.endsWith('.internal') ||
+      h === '::1' ||
+      h.startsWith('fe80:') ||
+      h.startsWith('fc') ||
+      h.startsWith('fd')
+    ) {
+      return true;
+    }
+    const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const a = Number(ipv4[1]);
+      const b = Number(ipv4[2]);
+      if (a === 10 || a === 127 || a === 0) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+    }
+    return false;
+  };
+
+  const BOILERPLATE_RE =
+    /\b(cookie|subscribe|newsletter|sign up for|all rights reserved|terms of service|privacy policy|advertis|sponsored content|follow us on|join our|read more on|related topics|share this story|got a tip|comments are closed|log in to comment|most popular|trending now|copyright \d{4}|©\s*\d{4}|by continuing to use|we may earn a commission|affiliate link)\b/i;
+
+  const extractReadableMarkdown = (rawHtml: string): string => {
+    const cleaned = rawHtml
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|iframe|button|select|textarea)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+
+    const pickBestSection = (html: string): string => {
+      const candidates: string[] = [];
+      const articleMatches = html.match(/<article\b[^>]*>[\s\S]*?<\/article>/gi) ?? [];
+      candidates.push(...articleMatches);
+      const mainMatches = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/gi) ?? [];
+      candidates.push(...mainMatches);
+      const entryMatches =
+        html.match(/<div\b[^>]*class=["'][^"']*(?:entry-content|article-content|article-body|post-content|story-body)[^"']*["'][^>]*>[\s\S]*?<\/div>/gi) ?? [];
+      candidates.push(...entryMatches);
+
+      let best = html;
+      let bestScore = 0;
+      for (const cand of candidates) {
+        const pCount = (cand.match(/<p\b[^>]*>/gi) ?? []).length;
+        if (pCount > bestScore && pCount >= 3) {
+          best = cand;
+          bestScore = pCount;
+        }
+      }
+      return best;
+    };
+
+    const scope = pickBestSection(cleaned);
+    const blockPattern = /<(h2|h3|p|li|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+    const seen = new Set<string>();
+    const out: string[] = [];
+    let totalChars = 0;
+    let m: RegExpExecArray | null;
+
+    while ((m = blockPattern.exec(scope)) !== null) {
+      const tag = m[1].toLowerCase();
+      const text = stripXmlTags(m[2])
+        .replace(/Article URL:\s*\S+/gi, '')
+        .replace(/Comments URL:\s*\S+/gi, '')
+        .replace(/Points:\s*\d+/gi, '')
+        .replace(/#\s*Comments:\s*\d+/gi, '')
+        .trim();
+
+      if (!text) continue;
+      if (tag === 'h2' || tag === 'h3') {
+        if (text.length < 4 || text.length > 140) continue;
+        if (/^(more from|related|trending|topics|tags|comments|share|newsletter|latest)\b/i.test(text)) continue;
+      } else if (tag === 'p' || tag === 'blockquote') {
+        if (text.length < 40) continue;
+        if (BOILERPLATE_RE.test(text) && text.length < 220) continue;
+      } else if (tag === 'li') {
+        if (text.length < 25 || text.length > 350) continue;
+        if (BOILERPLATE_RE.test(text)) continue;
+      }
+
+      const normKey = text.toLowerCase().slice(0, 90);
+      if (seen.has(normKey)) continue;
+      seen.add(normKey);
+
+      const line =
+        tag === 'h2'
+          ? `## ${text}`
+          : tag === 'h3'
+            ? `### ${text}`
+            : tag === 'blockquote'
+              ? `> ${text}`
+              : tag === 'li'
+                ? `- ${text}`
+                : text;
+
+      out.push(line);
+      totalChars += line.length;
+      if (out.length >= 42 || totalChars >= 16000) break;
+    }
+
+    return out.join('\n\n');
+  };
+
+  async function fetchFullArticleForItem(item: CachedLiveNewsItem): Promise<CachedFullArticle> {
+    const fallback: CachedFullArticle = {
+      ts: Date.now(),
+      content: item.content,
+      readingTimeMinutes: item.readingTimeMinutes,
+      externalUrl: item.externalUrl,
+      sourceName: item.sourceName,
+      fullLoaded: false,
+    };
+
+    try {
+      const parsed = new URL(item.externalUrl);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return fallback;
+      if (isDisallowedHost(parsed.hostname)) return fallback;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      let resp: globalThis.Response;
+      try {
+        resp = await fetch(parsed.toString(), {
+          signal: controller.signal,
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; VibeZodeReader/1.0; +https://vibezode.com)',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!resp.ok) return fallback;
+      if (resp.url) {
+        const finalUrl = new URL(resp.url);
+        if (isDisallowedHost(finalUrl.hostname)) return fallback;
+      }
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('text/html') && !ct.includes('application/xhtml')) return fallback;
+
+      const html = await resp.text();
+      if (html.length > 1_800_000) return fallback;
+
+      const extracted = extractReadableMarkdown(html);
+      if (extracted.length < 300) return fallback;
+
+      const words = extracted.trim().split(/\s+/).filter(Boolean).length;
+      const readingTimeMinutes = Math.max(2, Math.min(20, Math.ceil(words / 210)));
+      return {
+        ts: Date.now(),
+        content: extracted,
+        readingTimeMinutes,
+        externalUrl: item.externalUrl,
+        sourceName: item.sourceName,
+        fullLoaded: true,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  app.get('/api/blog/article', async (req: Request, res: Response) => {
+    const slug = typeof req.query.slug === 'string' ? req.query.slug.trim().toLowerCase() : '';
+    if (!slug || !/^[a-z0-9-]+$/.test(slug)) {
+      res.status(400).json({ error: 'Invalid article slug' });
+      return;
+    }
+
+    const cached = fullArticleCache.get(slug);
+    if (cached && Date.now() - cached.ts < FULL_ARTICLE_TTL_MS) {
+      res.setHeader('Cache-Control', 'public, max-age=1800');
+      res.json({
+        content: cached.content,
+        readingTimeMinutes: cached.readingTimeMinutes,
+        externalUrl: cached.externalUrl,
+        sourceName: cached.sourceName,
+        fullLoaded: cached.fullLoaded,
+      });
+      return;
+    }
+
+    if (!cachedLiveNews || cachedLiveNews.items.length === 0) {
+      await refreshLiveNews();
+    }
+    const item = cachedLiveNews?.items.find((x) => x.slug.toLowerCase() === slug);
+    if (!item) {
+      res.status(404).json({ error: 'Article not found in live feed' });
+      return;
+    }
+
+    let pending = fullArticleInFlight.get(slug);
+    if (!pending) {
+      pending = fetchFullArticleForItem(item)
+        .then((article) => {
+          fullArticleCache.set(slug, article);
+          return article;
+        })
+        .finally(() => {
+          fullArticleInFlight.delete(slug);
+        });
+      fullArticleInFlight.set(slug, pending);
+    }
+
+    const article = await pending;
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.json({
+      content: article?.content ?? item.content,
+      readingTimeMinutes: article?.readingTimeMinutes ?? item.readingTimeMinutes,
+      externalUrl: item.externalUrl,
+      sourceName: item.sourceName,
+      fullLoaded: Boolean(article?.fullLoaded),
+    });
+  });
+
   // Genuine /robots.txt (works identically in dev & production)
   app.get('/robots.txt', (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');

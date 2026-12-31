@@ -1337,26 +1337,11 @@ export default function App() {
             <BrandLogo variant="dark" />
           </button>
 
-          {/* Center: Clean 3-option navigation (Discover, Showcase, Leaderboard) */}
+          {/* Center: Clean 3-option navigation (Showcase, Leaderboard, Blog) */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center justify-center gap-8 lg:gap-11 text-[14px]"
           >
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedToolId(null);
-                setSelectedGenre('All');
-                handleSelectNav('All', 'top');
-              }}
-              className={`whitespace-nowrap transition-colors ${
-                activeView === 'discover'
-                  ? 'text-white font-semibold'
-                  : 'text-white/75 hover:text-white font-medium'
-              }`}
-            >
-              Discover
-            </button>
             <button
               type="button"
               onClick={handleOpenShowcase}
@@ -1379,6 +1364,29 @@ export default function App() {
             >
               Leaderboard
             </button>
+            <a
+              href="/blog"
+              onMouseEnter={() => {
+                void import('./components/BlogPage');
+                void import('./lib/blog').then((m) => m.fetchLiveAiNews(false));
+              }}
+              onFocus={() => {
+                void import('./components/BlogPage');
+                void import('./lib/blog').then((m) => m.fetchLiveAiNews(false));
+              }}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                handleOpenBlog();
+              }}
+              className={`whitespace-nowrap transition-colors ${
+                activeView === 'blog' || activeView === 'blogPost'
+                  ? 'text-white font-semibold'
+                  : 'text-white/75 hover:text-white font-medium'
+              }`}
+            >
+              Blog
+            </a>
           </nav>
 
           {/* Right: Theme toggle + Submit prompt + Avatar */}
@@ -2081,19 +2089,6 @@ export default function App() {
             onOpenBlog={handleOpenBlog}
             onOpenPost={handleOpenBlogPost}
             containerStyle={containerStyleOverride}
-          />
-        </Suspense>
-      )}
-
-      {activeView === 'showcase' && (
-        <Suspense fallback={null}>
-          <BlogHomeSection
-            onOpenBlog={handleOpenBlog}
-            onOpenPost={handleOpenBlogPost}
-            containerStyle={containerStyleOverride}
-            limit={100}
-            heading="All Blog Articles"
-            showEmpty
           />
         </Suspense>
       )}

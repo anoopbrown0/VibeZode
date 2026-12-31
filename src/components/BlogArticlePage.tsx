@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, Clock, Link2, Play, Share2 } from 'lucide-react';
+import { ArrowLeft, Check, Clock, ExternalLink, Link2, Play, Share2 } from 'lucide-react';
 import type { ShowcaseProject } from '../data/projects';
 import {
+  fetchBlogFeedSummaries,
+  fetchFullBlogArticle,
   fetchPublishedBlogPostBySlug,
-  fetchPublishedBlogPosts,
   formatBlogDate,
   resolvePostCoverImage,
-  toBlogSummary,
   type BlogPost,
   type BlogPostSummary,
 } from '../lib/blog';
@@ -239,24 +239,50 @@ export function BlogArticlePage({
   const [post, setPost] = useState<BlogPost | null>(null);
   const [relatedPosts, setRelatedPosts] = useState<BlogPostSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingFull, setLoadingFull] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadingFull(false);
     void Promise.all([
       fetchPublishedBlogPostBySlug(slug),
-      fetchPublishedBlogPosts(12),
-    ]).then(([found, all]) => {
+      fetchBlogFeedSummaries(20, { includeNews: false }),
+    ]).then(([found, feed]) => {
       if (!active) return;
       setPost(found);
-      setRelatedPosts(
-        all
-          .filter((p) => p.slug !== slug && (!found || p.category === found.category || all.length <= 4))
-          .slice(0, 3)
-          .map(toBlogSummary)
-      );
+      const candidates = feed.items.filter((p) => !p.externalUrl && p.slug !== slug);
+      const sameCategory = found
+        ? candidates.filter((p) => p.category === found.category)
+        : [];
+      const fallback = candidates.filter((p) => !sameCategory.some((s) => s.slug === p.slug));
+      setRelatedPosts([...sameCategory, ...fallback].slice(0, 3));
       setLoading(false);
+
+      if (found && (found.externalUrl || found.sourceName)) {
+        setLoadingFull(true);
+        void fetchFullBlogArticle(found.slug)
+          .then((full) => {
+            if (!active || !full) return;
+            setPost((prev) =>
+              prev && prev.slug === found.slug
+                ? {
+                    ...prev,
+                    content: full.fullLoaded ? full.content : prev.content,
+                    readingTimeMinutes: full.fullLoaded
+                      ? full.readingTimeMinutes
+                      : prev.readingTimeMinutes,
+                    externalUrl: full.externalUrl ?? prev.externalUrl,
+                    sourceName: full.sourceName ?? prev.sourceName,
+                  }
+                : prev
+            );
+          })
+          .finally(() => {
+            if (active) setLoadingFull(false);
+          });
+      }
     });
     return () => {
       active = false;
@@ -307,7 +333,33 @@ export function BlogArticlePage({
     });
   }, [post]);
 
-  const headings = useMemo(() => (post ? extractArticleHeadings(post.content) : []), [post]);
+  const articleDisplay = useMemo(() => {
+    if (!post) return { body: '', referenceUrl: undefined as string | undefined, referenceSource: undefined as string | undefined };
+    let body = post.content;
+    let referenceUrl =
+      post.externalUrl && isSafeHref(post.externalUrl) && /^https?:\/\//i.test(post.externalUrl)
+        ? post.externalUrl
+        : undefined;
+    const referenceSource = post.sourceName || undefined;
+
+    // Extract any trailing ## Source link if not already set, then strip duplicate ## Source section
+    const sourceMatch = body.match(/\n*##\s+Source\s*\n+([\s\S]*)$/i);
+    if (sourceMatch) {
+      if (!referenceUrl) {
+        const linkMatch = sourceMatch[1].match(/\[[^\]]+\]\((https?:\/\/[^)\s]+)\)/i);
+        if (linkMatch && isSafeHref(linkMatch[1])) {
+          referenceUrl = linkMatch[1];
+        }
+      }
+      if (referenceUrl) {
+        body = body.slice(0, sourceMatch.index).trimEnd();
+      }
+    }
+
+    return { body, referenceUrl, referenceSource };
+  }, [post]);
+
+  const headings = useMemo(() => extractArticleHeadings(articleDisplay.body), [articleDisplay.body]);
 
   const relatedGames = useMemo(() => {
     if (!post || !post.relatedGameIds.length) return [];
@@ -492,7 +544,47 @@ export function BlogArticlePage({
           </nav>
         )}
 
-        <SafeMarkdownArticle content={post.content} />
+        {loadingFull && (
+          <p className="mb-4 text-[12.5px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+            Loading full article...
+          </p>
+        )}
+
+        <SafeMarkdownArticle content={articleDisplay.body} />
+
+        {articleDisplay.referenceUrl && (
+          <aside
+            aria-label="Original reference"
+            className="mt-9 rounded-2xl border border-[#E2E8F0] dark:border-white/[0.12] bg-[#F8FAFC] dark:bg-[#0B1221] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#64748B] dark:text-[#94A3B8]">
+                Original Reference
+              </p>
+              <p className="font-display text-[15px] font-bold text-[#0A0F1D] dark:text-white truncate">
+                {articleDisplay.referenceSource || post.authorName}
+              </p>
+              <p className="text-[12.5px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                {(() => {
+                  try {
+                    return new URL(articleDisplay.referenceUrl).hostname.replace(/^www\./, '');
+                  } catch {
+                    return articleDisplay.referenceUrl;
+                  }
+                })()}
+              </p>
+            </div>
+            <a
+              href={articleDisplay.referenceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] text-[13px] font-bold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+            >
+              <span>Read original source</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          </aside>
+        )}
 
         {post.tags.length > 0 && (
           <div className="mt-8 pt-6 border-t border-[#E2E8F0] dark:border-white/[0.08] flex flex-wrap items-center gap-2">

@@ -94,22 +94,6 @@ export function ShowcaseSection({
   const bannerRef = useRef<HTMLDivElement | null>(null);
   const gridTopRef = useRef<HTMLDivElement | null>(null);
 
-  const latestGames = useMemo(() => {
-    const parseDate = (val: string) => {
-      const ts = Date.parse(val);
-      return Number.isNaN(ts) ? 0 : ts;
-    };
-    return projects
-      .filter((p) => p.category === 'Game' && Boolean(p.imageUrl))
-      .sort(
-        (a, b) =>
-          parseDate(b.released) - parseDate(a.released) ||
-          (b.year ?? 0) - (a.year ?? 0) ||
-          (b.plays ?? 0) - (a.plays ?? 0)
-      )
-      .slice(0, 40);
-  }, [projects]);
-
   const spotlightItems = useMemo(() => {
     const parseDate = (val: string) => {
       const ts = Date.parse(val);
@@ -500,10 +484,9 @@ export function ShowcaseSection({
         </div>
       </div>
 
-      {/* Search showcase aligned left below banner + Latest Game (left) | Latest Apps and Games (right) */}
+      {/* Search showcase aligned left below banner + full-width Latest Apps and Games spotlight */}
       <div className="pb-4 md:pb-6 border-b border-[#E2E8F0] dark:border-white/[0.08]">
-        {/* Mobile & Tablet (< lg): Search showcase aligned left just below the banner */}
-        <div className="lg:hidden mb-4">
+        <div className="mb-4">
           <div className="relative w-full max-w-md">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
@@ -536,94 +519,11 @@ export function ShowcaseSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)] items-stretch">
-          {/* Left Column (Desktop lg+): Search showcase + Latest Game */}
-          <aside
-            aria-label="Search showcase and latest games"
-            className="hidden lg:flex flex-col min-w-0 lg:pr-6"
-          >
-            <div className="relative mb-4 shrink-0">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                }}
-                placeholder="Search showcase..."
-                aria-label="Search showcase apps and games"
-                className="w-full h-9 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                  }}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {latestGames.length > 0 && (
-              <>
-                <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-                  <h2 className="inline-flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
-                    <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
-                    <span>Latest Game</span>
-                  </h2>
-                </div>
-
-                <div className="relative flex-1 min-h-0">
-                  <div className="lg:absolute lg:inset-0 space-y-1.5 overflow-y-auto pr-1">
-                    {latestGames.map((game) => (
-                      <button
-                        key={`top-latest-${game.id}`}
-                        type="button"
-                        onClick={() => onOpenProject(game)}
-                        className="w-full group flex items-center gap-2.5 p-1.5 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] transition-colors"
-                      >
-                        <div className="relative w-[84px] aspect-[16/10] rounded-lg overflow-hidden bg-[#F1F5F9] dark:bg-[#060B17] shrink-0">
-                          {game.imageUrl && (
-                            <img
-                              src={game.imageUrl}
-                              alt={game.title}
-                              referrerPolicy="no-referrer"
-                              loading="lazy"
-                              decoding="async"
-                              className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                            />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[12.5px] font-bold text-[#0A0F1D] dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-[#7DD3FC] truncate transition-colors">
-                            {game.title}
-                          </p>
-                          <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] tabular-nums mt-0.5">
-                            <Play className="w-2.5 h-2.5 fill-current" />
-                            <span>{formatCompactCount(game.plays ?? 0)} plays</span>
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </aside>
-
-          {/* Right Column: Latest Apps and Games (auto-rotating spotlight mixing both) */}
+        <div>
+          {/* Latest Apps and Games (auto-rotating spotlight mixing both) */}
           {activeSpotlight && (
             <div
-              className="@container flex flex-col min-w-0 lg:pl-6 lg:border-l border-[#CBD5E1] dark:border-white/[0.12]"
+              className="@container flex flex-col min-w-0"
               onMouseEnter={() => setIsAppsPaused(true)}
               onMouseLeave={() => setIsAppsPaused(false)}
               onFocusCapture={() => setIsAppsPaused(true)}
@@ -871,57 +771,6 @@ export function ShowcaseSection({
             )}
         </div>
       </div>
-
-      {/* Mobile & Tablet (< lg): horizontal Latest Games strip using shared ProjectCard */}
-      {latestGames.length > 0 && (
-        <div className="lg:hidden pt-4 pb-2 md:pt-6">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="inline-flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
-              <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
-              <span>Latest Games</span>
-            </h2>
-            <span className="text-[12px] font-medium text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-              {latestGames.length} games
-            </span>
-          </div>
-          <div className="flex items-stretch gap-2.5 sm:gap-4 overflow-x-auto no-scrollbar pb-1 snap-x">
-            {latestGames.map((game) => {
-              const isLiked = likedIds.includes(game.id);
-              const isOwner = Boolean(
-                game.isUserSubmitted && currentUserUid && game.ownerId === currentUserUid
-              );
-              return (
-                <div
-                  key={`mob-latest-${game.id}`}
-                  className="shrink-0 w-[190px] sm:w-[220px] snap-start"
-                >
-                  <ProjectCard
-                    project={game}
-                    isSaved={savedIds.includes(game.id)}
-                    isLiked={isLiked}
-                    likeCount={(game.likes ?? 0) + (isLiked ? 1 : 0)}
-                    canEditImage={isOwner}
-                    isSiteOwner={isSiteOwner}
-                    cardScale={cardScale}
-                    cardLayout={cardLayout}
-                    cardDarkOverlay={cardDarkOverlay}
-                    showAiBadge
-                    aiIconMode={aiIconMode}
-                    onToggleSave={onToggleSave}
-                    onToggleLike={onToggleLike}
-                    onOpen={onOpenProject}
-                    onUpdateImage={isOwner ? onUpdateImage : undefined}
-                    currentAdminRank={isSiteOwner && getAdminRank ? getAdminRank(game) : null}
-                    onAdminSetRank={isSiteOwner ? onAdminSetRank : undefined}
-                    onAdminEdit={isSiteOwner ? onAdminEdit : undefined}
-                    onAdminDelete={isSiteOwner ? onAdminDelete : undefined}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Marketplace two-column layout: Left sticky categories sidebar + Right card grid */}
       <div
