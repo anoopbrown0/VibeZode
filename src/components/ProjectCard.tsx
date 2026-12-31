@@ -17,6 +17,7 @@ import type { RankingSlot } from '../lib/admin';
 import type { CardLayoutMode } from '../lib/designConfig';
 import { processCoverImageFile } from '../lib/imageUpload';
 import { useSmartObjectPosition } from '../lib/imageFocus';
+import { getProjectPath } from '../lib/slug';
 import { ToolEmblem, resolveAiToolsFromModel } from './AiToolEmblem';
 import { ProceduralVisual } from './ProceduralVisual';
 
@@ -188,9 +189,14 @@ export function ProjectCard({
         {project.imageUrl && !imgFailed ? (
           <img
             src={project.imageUrl}
+            srcSet={project.imageSrcSet}
+            sizes={project.imageSrcSet ? '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px' : undefined}
             alt={project.imageAlt ?? project.title}
+            width={800}
+            height={500}
             referrerPolicy="no-referrer"
             loading="lazy"
+            decoding="async"
             onError={() => setImgFailed(true)}
             style={{ objectPosition: smartObjectPosition }}
             className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
@@ -599,7 +605,21 @@ export function ProjectCard({
                 : 'text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#FBBF24]'
             }`}
           >
-            {project.title}
+            <a
+              href={getProjectPath(project)}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                  e.stopPropagation();
+                  return;
+                }
+                e.preventDefault();
+                e.stopPropagation();
+                onOpen(project);
+              }}
+              className="focus:outline-none focus-visible:underline"
+            >
+              {project.title}
+            </a>
           </h3>
 
           <div

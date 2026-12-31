@@ -7,9 +7,8 @@ interface BrandLogoProps {
   className?: string;
 }
 
-const DARK_LOGO_SRC =
-  '/assets/aistudio/Vibezode_horizontal_logo_with_golden_sparkle_0438ae9a.png';
-const LIGHT_LOGO_SRC = '/assets/aistudio/vibezode-logo-light.png';
+const DARK_LOGO_SRC = '/assets/aistudio/vibezode-logo-dark.webp';
+const LIGHT_LOGO_SRC = '/assets/aistudio/vibezode-logo-light.webp';
 
 export function BrandMark({ className = 'w-8 h-5' }: { className?: string }) {
   const gradientId = useId();
@@ -70,23 +69,9 @@ export function BrandLogo({
     );
   }
 
-  // Exact crop frame around visible bounds (x:36..2140, y:196..527) of the original 2172x724 PNG
   const sizeClass = compact
     ? 'h-[19px] sm:h-[21px]'
     : 'h-[21px] sm:h-[25px]';
-
-  const originalDarkImg = (extraClass = '') => (
-    <span
-      className={`relative block ${sizeClass} aspect-[2104/331] overflow-hidden shrink-0 ${extraClass}`}
-    >
-      <img
-        src={DARK_LOGO_SRC}
-        alt="Vibezode"
-        draggable={false}
-        className="absolute w-[103.23%] max-w-none h-auto left-[-1.71%] top-[-59.21%] select-none pointer-events-none"
-      />
-    </span>
-  );
 
   return (
     <span className={`inline-flex items-center shrink-0 ${className}`}>
@@ -94,14 +79,33 @@ export function BrandLogo({
         <>
           <img
             src={LIGHT_LOGO_SRC}
-            alt="Vibezode"
+            alt="VibeZode"
+            width={640}
+            height={101}
+            decoding="async"
             draggable={false}
             className={`${sizeClass} w-auto block dark:hidden select-none pointer-events-none`}
           />
-          {originalDarkImg('hidden dark:block')}
+          <img
+            src={DARK_LOGO_SRC}
+            alt="VibeZode"
+            width={640}
+            height={101}
+            decoding="async"
+            draggable={false}
+            className={`${sizeClass} w-auto hidden dark:block select-none pointer-events-none`}
+          />
         </>
       ) : (
-        originalDarkImg()
+        <img
+          src={DARK_LOGO_SRC}
+          alt="VibeZode"
+          width={640}
+          height={101}
+          decoding="async"
+          draggable={false}
+          className={`${sizeClass} w-auto block select-none pointer-events-none`}
+        />
       )}
     </span>
   );

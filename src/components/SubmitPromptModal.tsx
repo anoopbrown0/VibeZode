@@ -13,6 +13,7 @@ import { MediaManager } from './MediaManager';
 export interface SubmitProjectPayload {
   title: string;
   category: ProjectCategory;
+  genre?: string;
   summary: string;
   prompt: string;
   promptWords: number;
@@ -31,6 +32,23 @@ interface SubmitPromptModalProps {
 
 const CATEGORIES: ProjectCategory[] = ['Game', 'App', 'Dashboard'];
 
+const COMMON_GAME_GENRES = [
+  'Marvel',
+  'Indian Games',
+  'Action',
+  'Arcade',
+  'Racing',
+  'Shooter',
+  'Puzzle',
+  'Sports',
+  'Adventure',
+  'Fighting',
+  'Simulation',
+  'Parkour',
+  'Sandbox',
+  'Driving',
+];
+
 export function SubmitPromptModal({
   isOpen,
   onClose,
@@ -40,6 +58,7 @@ export function SubmitPromptModal({
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ProjectCategory>('App');
+  const [genre, setGenre] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [author, setAuthor] = useState('');
   const [summary, setSummary] = useState('');
@@ -119,6 +138,7 @@ export function SubmitPromptModal({
       await onSubmit({
         title: cleanTitle,
         category,
+        ...(genre.trim() ? { genre: genre.trim().slice(0, 40) } : {}),
         summary: cleanSummary,
         prompt: cleanPrompt,
         promptWords: wordCount,
@@ -129,6 +149,7 @@ export function SubmitPromptModal({
       });
       setSubmittedTitle(cleanTitle);
       setTitle('');
+      setGenre('');
       setWebsiteUrl('');
       setSummary('');
       setPrompt('');
@@ -289,6 +310,28 @@ export function SubmitPromptModal({
                 ))}
               </div>
             </div>
+
+            {category === 'Game' && (
+              <label className="space-y-1.5 block">
+                <span className="text-[13px] font-medium text-[#1E293B] dark:text-[#CBD5E1]">
+                  Genre / category <span className="text-[#71717A] font-normal">(optional)</span>
+                </span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  list="submit-game-genres"
+                  value={genre}
+                  onChange={(e) => setGenre(e.target.value)}
+                  placeholder="e.g. Action, Racing, Marvel, Indian Games"
+                  className="w-full px-3.5 py-2.5 text-[14.5px] rounded-xl bg-[#F4F4F5] dark:bg-[#08080A] border border-[#E4E4E7] dark:border-white/[0.12] text-[#09090B] dark:text-white placeholder:text-[#71717A] focus:outline-none focus:border-[#09090B] dark:focus:border-white/40"
+                />
+                <datalist id="submit-game-genres">
+                  {COMMON_GAME_GENRES.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
+              </label>
+            )}
 
             <label className="space-y-1.5 block">
               <span className="text-[13px] font-medium text-[#1E293B] dark:text-[#CBD5E1]">

@@ -3,6 +3,7 @@ import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { GoogleGenAI } from '@google/genai';
@@ -923,6 +924,533 @@ async function startServer() {
     }
   });
 
+  // --- Technical SEO & Performance Delivery Layer ---
+  const SITE_ORIGIN = 'https://vibezode.com';
+  const SITE_NAME = 'VibeZode';
+  const DEFAULT_TITLE = 'VibeZode – Play Free Browser Games & Discover AI Prompts';
+  const DEFAULT_DESC =
+    'Discover free browser games, AI-built apps and creative prompts on VibeZode. Play instantly, explore new projects and build your own with AI.';
+
+  interface SeoCatalogEntry {
+    slug: string;
+    title: string;
+    category: 'Game' | 'App' | 'Dashboard';
+    genre: string;
+    description: string;
+    author: string;
+    imageUrl?: string;
+    lastmod?: string;
+  }
+
+  interface SeoBlogEntry {
+    slug: string;
+    title: string;
+    excerpt: string;
+    content: string;
+    category: string;
+    authorName: string;
+    coverImageUrl?: string;
+    seoTitle?: string;
+    metaDescription?: string;
+    publishedAt?: string;
+    updatedAt?: string;
+  }
+
+  const slugifyServer = (raw: string): string =>
+    raw
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 96);
+
+  const escapeXml = (s: string): string =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+
+  const escapeAttr = (s: string): string =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  // Load real bundled catalog JSONs once for dynamic sitemap & SSR meta injection
+  const seoCatalog: SeoCatalogEntry[] = (() => {
+    const entries: SeoCatalogEntry[] = [];
+    const seenSlugs = new Set<string>();
+    const addEntry = (item: SeoCatalogEntry) => {
+      if (!item.slug || !item.title || seenSlugs.has(`${item.category}:${item.slug}`)) return;
+      seenSlugs.add(`${item.category}:${item.slug}`);
+      entries.push(item);
+    };
+
+    const readJsonArray = (relPath: string): Array<Record<string, unknown>> => {
+      try {
+        const full = path.join(__dirname, relPath);
+        if (!fs.existsSync(full)) return [];
+        const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+        return Array.isArray(parsed) ? (parsed as Array<Record<string, unknown>>) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    // Core hand-built entries
+    addEntry({
+      slug: 'orbital-drift',
+      title: 'Orbital Drift',
+      category: 'Game',
+      genre: 'Arcade',
+      description: 'Gravity-slingshot arcade game played inside a sunlit planetary orbit.',
+      author: 'Maya Lin',
+      imageUrl: `${SITE_ORIGIN}/src/assets/images/game_orbital_arcade_1798351921128.webp`,
+    });
+    addEntry({
+      slug: 'tactile-grid',
+      title: 'Tactile Grid',
+      category: 'Game',
+      genre: 'Puzzle',
+      description: 'Architectural light-conduit puzzle built from rotating frosted blocks.',
+      author: 'Devon Patel',
+      imageUrl: `${SITE_ORIGIN}/src/assets/images/game_isometric_puzzle_1798351922592.webp`,
+    });
+    addEntry({
+      slug: 'small-magic',
+      title: 'Small Magic',
+      category: 'Game',
+      genre: 'Action',
+      description: 'Staff magic in a painted meadow with fifteen spells, online wizard duels, and Hyperion.',
+      author: '@blendi',
+      imageUrl: 'https://cdn.patch.gg/media/levels/85/23/85233893e2cb0c54f71ddbd97b5183f2bc3cca6f67ebc08f39888d23517382ca/1280.webp',
+    });
+
+    const gameFiles = [
+      { file: 'src/data/marvelGames.json', genreDefault: 'Marvel' },
+      { file: 'src/data/indianGames.json', genreDefault: 'Indian Games' },
+      { file: 'src/data/superheroTwitter3dGames.json', genreDefault: 'Superhero' },
+      { file: 'src/data/importedGames.json', genreDefault: 'Arcade' },
+      { file: 'src/data/promptshippedGames.json', genreDefault: 'Arcade' },
+      { file: 'src/data/vibegamerMultiplayer.json', genreDefault: 'Multiplayer' },
+    ];
+    for (const { file, genreDefault } of gameFiles) {
+      for (const row of readJsonArray(file)) {
+        const title = typeof row.title === 'string' ? row.title.trim() : '';
+        if (!title) continue;
+        const slug = slugifyServer(title) || (typeof row.slug === 'string' ? slugifyServer(row.slug) : '');
+        const img = typeof row.imageUrl === 'string' && /^https?:\/\//i.test(row.imageUrl) ? row.imageUrl : undefined;
+        const rawDesc = typeof row.description === 'string' ? row.description.trim() : '';
+        const genre =
+          row.collection === 'Twitter Pick'
+            ? 'Twitter Picks'
+            : typeof row.genre === 'string' && row.genre.trim()
+              ? row.genre.trim()
+              : genreDefault;
+        addEntry({
+          slug,
+          title,
+          category: 'Game',
+          genre,
+          description: rawDesc.slice(0, 160) || `Play ${title} free in your browser on VibeZode.`,
+          author: typeof row.author === 'string' ? row.author : 'VibeZode',
+          imageUrl: img,
+          lastmod: typeof row.added === 'string' ? row.added.slice(0, 10) : undefined,
+        });
+      }
+    }
+
+    for (const row of readJsonArray('src/data/vibemodeApps.json')) {
+      const title = typeof row.title === 'string' ? row.title.trim() : '';
+      if (!title) continue;
+      const slug = slugifyServer(title) || (typeof row.slug === 'string' ? slugifyServer(row.slug) : '');
+      const category: 'App' | 'Dashboard' = row.category === 'Dashboard' ? 'Dashboard' : 'App';
+      const img = typeof row.imageUrl === 'string' && /^https?:\/\//i.test(row.imageUrl) ? row.imageUrl : undefined;
+      const rawDesc = typeof row.description === 'string' ? row.description.trim() : '';
+      addEntry({
+        slug,
+        title,
+        category,
+        genre: typeof row.segment === 'string' ? row.segment : category,
+        description: rawDesc.slice(0, 160) || `Explore ${title} and its AI build prompt on VibeZode.`,
+        author: typeof row.author === 'string' ? row.author : 'VibeZode',
+        imageUrl: img,
+        lastmod: typeof row.added === 'string' ? row.added.slice(0, 10) : undefined,
+      });
+    }
+
+    return entries;
+  })();
+
+  const seoByGameSlug = new Map<string, SeoCatalogEntry>();
+  const seoByAppSlug = new Map<string, SeoCatalogEntry>();
+  const seoGenres = new Map<string, { label: string; count: number }>();
+  for (const item of seoCatalog) {
+    if (item.category === 'Game') {
+      seoByGameSlug.set(item.slug, item);
+      const gs = slugifyServer(item.genre);
+      if (gs) {
+        const prev = seoGenres.get(gs);
+        seoGenres.set(gs, { label: item.genre, count: (prev?.count ?? 0) + 1 });
+      }
+    } else {
+      seoByAppSlug.set(item.slug, item);
+    }
+  }
+
+  // Fetch published blog posts via Firestore public REST API (5-min cache, graceful offline fallback)
+  let cachedBlogPosts: { ts: number; items: SeoBlogEntry[] } = { ts: 0, items: [] };
+  const BLOG_CACHE_MS = 5 * 60 * 1000;
+  const fsDatabaseId = (() => {
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')) as {
+        firestoreDatabaseId?: string;
+      };
+      return raw.firestoreDatabaseId || '(default)';
+    } catch {
+      return '(default)';
+    }
+  })();
+
+  const fetchPublishedBlogForSeo = async (): Promise<SeoBlogEntry[]> => {
+    if (Date.now() - cachedBlogPosts.ts < BLOG_CACHE_MS) {
+      return cachedBlogPosts.items;
+    }
+    if (!firebaseConfig.projectId) {
+      cachedBlogPosts = { ts: Date.now(), items: [] };
+      return [];
+    }
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/${encodeURIComponent(fsDatabaseId)}/documents:runQuery`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'blogPosts' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'status' },
+                op: 'EQUAL',
+                value: { stringValue: 'published' },
+              },
+            },
+            limit: 100,
+          },
+        }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!resp.ok) {
+        cachedBlogPosts = { ts: Date.now(), items: [] };
+        return [];
+      }
+      const rows = (await resp.json()) as Array<{
+        document?: { name?: string; fields?: Record<string, { stringValue?: string }>; updateTime?: string };
+      }>;
+      const items: SeoBlogEntry[] = [];
+      for (const row of rows) {
+        const f = row.document?.fields;
+        if (!f) continue;
+        const slug = f.slug?.stringValue?.trim();
+        const title = f.title?.stringValue?.trim();
+        if (!slug || !title) continue;
+        items.push({
+          slug,
+          title,
+          excerpt: f.excerpt?.stringValue?.trim() ?? '',
+          content: f.content?.stringValue?.trim() ?? '',
+          category: f.category?.stringValue?.trim() ?? 'Gaming',
+          authorName: f.authorName?.stringValue?.trim() ?? 'VibeZode Team',
+          coverImageUrl: f.coverImageUrl?.stringValue?.trim() || undefined,
+          seoTitle: f.seoTitle?.stringValue?.trim() || undefined,
+          metaDescription: f.metaDescription?.stringValue?.trim() || undefined,
+          publishedAt: f.publishedAt?.stringValue?.trim() || undefined,
+          updatedAt: row.document?.updateTime,
+        });
+      }
+      cachedBlogPosts = { ts: Date.now(), items };
+      return items;
+    } catch {
+      cachedBlogPosts = { ts: Date.now(), items: [] };
+      return [];
+    }
+  };
+
+  // Native Node zlib Brotli/Gzip response compression for text payloads (zero extra deps)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const accept = String(req.headers['accept-encoding'] ?? '');
+    const useBr = /\bbr\b/.test(accept);
+    const useGzip = /\bgzip\b/.test(accept);
+    if (!useBr && !useGzip) {
+      next();
+      return;
+    }
+    const origSend = res.send.bind(res);
+    res.send = ((body?: unknown) => {
+      if (res.headersSent || body === undefined || body === null) {
+        return origSend(body as never);
+      }
+      const ctype = String(res.getHeader('Content-Type') ?? '').toLowerCase();
+      const isCompressible =
+        ctype.includes('text/') ||
+        ctype.includes('application/json') ||
+        ctype.includes('application/xml') ||
+        ctype.includes('application/javascript') ||
+        ctype.includes('image/svg+xml');
+      if (!isCompressible) {
+        return origSend(body as never);
+      }
+      const buf = Buffer.isBuffer(body)
+        ? body
+        : typeof body === 'string'
+          ? Buffer.from(body, 'utf8')
+          : null;
+      if (!buf || buf.length < 1024) {
+        return origSend(body as never);
+      }
+      res.setHeader('Vary', 'Accept-Encoding');
+      if (useBr) {
+        const compressed = zlib.brotliCompressSync(buf, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+        });
+        res.setHeader('Content-Encoding', 'br');
+        res.setHeader('Content-Length', String(compressed.length));
+        return origSend(compressed as never);
+      }
+      const compressed = zlib.gzipSync(buf, { level: 6 });
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(compressed.length));
+      return origSend(compressed as never);
+    }) as Response['send'];
+    next();
+  });
+
+  // Genuine /robots.txt (works identically in dev & production)
+  app.get('/robots.txt', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(
+      `User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
+    );
+  });
+
+  // Dynamic XML Sitemap covering homepage, hubs, categories, games, apps, prompts, and published blog articles
+  app.get('/sitemap.xml', async (_req: Request, res: Response) => {
+    const blogPosts = await fetchPublishedBlogForSeo();
+    const today = new Date().toISOString().slice(0, 10);
+    const urls: Array<{ loc: string; lastmod?: string; changefreq?: string; priority?: string }> = [
+      { loc: `${SITE_ORIGIN}/`, lastmod: today, changefreq: 'daily', priority: '1.0' },
+      { loc: `${SITE_ORIGIN}/showcase`, lastmod: today, changefreq: 'daily', priority: '0.9' },
+      { loc: `${SITE_ORIGIN}/leaderboard`, lastmod: today, changefreq: 'daily', priority: '0.8' },
+      { loc: `${SITE_ORIGIN}/blog`, lastmod: today, changefreq: 'daily', priority: '0.8' },
+    ];
+    for (const [slug] of seoGenres) {
+      urls.push({ loc: `${SITE_ORIGIN}/category/${escapeXml(slug)}`, changefreq: 'weekly', priority: '0.7' });
+    }
+    for (const item of seoCatalog) {
+      const prefix = item.category === 'Game' ? '/games/' : '/apps/';
+      urls.push({
+        loc: `${SITE_ORIGIN}${prefix}${escapeXml(item.slug)}`,
+        ...(item.lastmod ? { lastmod: item.lastmod } : {}),
+        changefreq: 'weekly',
+        priority: '0.6',
+      });
+    }
+    for (const post of blogPosts) {
+      urls.push({
+        loc: `${SITE_ORIGIN}/blog/${escapeXml(post.slug)}`,
+        lastmod: (post.updatedAt || post.publishedAt || today).slice(0, 10),
+        changefreq: 'monthly',
+        priority: '0.7',
+      });
+    }
+    const xml =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+      urls
+        .map(
+          (u) =>
+            `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : ''}${u.changefreq ? `<changefreq>${u.changefreq}</changefreq>` : ''}${u.priority ? `<priority>${u.priority}</priority>` : ''}</url>`
+        )
+        .join('\n') +
+      `\n</urlset>\n`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.send(xml);
+  });
+
+  // Helper to inject unique SSR meta tags, accurate JSON-LD & semantic <noscript> content for crawlers
+  const injectSeoIntoHtml = async (html: string, pathname: string): Promise<string> => {
+    const clean = pathname.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+    let title = DEFAULT_TITLE;
+    let desc = DEFAULT_DESC;
+    let canonicalPath = '/';
+    let ogType = 'website';
+    let ogImage: string | undefined;
+    let noscriptHtml =
+      `<h1>VibeZode – Play Free Browser Games &amp; Discover AI Prompts</h1>` +
+      `<p>${escapeAttr(DEFAULT_DESC)}</p>` +
+      `<nav><a href="/showcase">Showcase</a> | <a href="/leaderboard">Leaderboard</a> | <a href="/blog">Blog</a> | <a href="/category/marvel">Marvel Games</a> | <a href="/category/indian-games">Indian Games</a></nav>`;
+    let jsonLd: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'Organization', name: SITE_NAME, url: SITE_ORIGIN, logo: `${SITE_ORIGIN}/assets/aistudio/vibezode-logo-light.webp` },
+        { '@type': 'WebSite', name: SITE_NAME, url: SITE_ORIGIN, description: DEFAULT_DESC },
+      ],
+    };
+
+    const gameMatch = clean.match(/^\/games?\/([^/]+)$/i);
+    const appMatch = clean.match(/^\/apps?\/([^/]+)$/i);
+    const promptMatch = clean.match(/^\/prompts?\/([^/]+)$/i);
+    const catMatch = clean.match(/^\/categor(?:y|ies)\/([^/]+)$/i);
+    const blogPostMatch = clean.match(/^\/blog\/([^/]+)$/i);
+
+    if (clean === '/showcase') {
+      title = `Showcase – Discover AI-Built Games, Apps & Tools | ${SITE_NAME}`;
+      desc = 'Browse curated games, apps, and dashboards built with AI prompts on the VibeZode Showcase marketplace.';
+      canonicalPath = '/showcase';
+      noscriptHtml = `<h1>VibeZode Showcase</h1><p>${escapeAttr(desc)}</p><a href="/">Home</a>`;
+    } else if (clean === '/leaderboard') {
+      title = `Leaderboard – Top Free Browser Games & AI Apps | ${SITE_NAME}`;
+      desc = 'See the most-played free browser games and AI-built apps ranked on the VibeZode Leaderboard.';
+      canonicalPath = '/leaderboard';
+      noscriptHtml = `<h1>VibeZode Leaderboard</h1><p>${escapeAttr(desc)}</p><a href="/">Home</a>`;
+    } else if (clean === '/blog') {
+      title = `Blog – Gaming, AI Games & Vibe Coding | ${SITE_NAME}`;
+      desc = 'Explore tutorials, AI game guides, vibe coding stories, trending browser games and creative prompts on the VibeZode blog.';
+      canonicalPath = '/blog';
+      const posts = await fetchPublishedBlogForSeo();
+      noscriptHtml =
+        `<h1>VibeZode Blog</h1><p>${escapeAttr(desc)}</p>` +
+        (posts.length
+          ? `<ul>${posts.slice(0, 20).map((p) => `<li><a href="/blog/${escapeAttr(p.slug)}">${escapeAttr(p.title)}</a> — ${escapeAttr(p.excerpt)}</li>`).join('')}</ul>`
+          : `<p>No articles published yet.</p>`);
+    } else if (blogPostMatch) {
+      const slug = decodeURIComponent(blogPostMatch[1]).toLowerCase();
+      const posts = await fetchPublishedBlogForSeo();
+      const post = posts.find((p) => p.slug === slug);
+      if (post) {
+        title = post.seoTitle || `${post.title} | ${SITE_NAME}`;
+        desc = post.metaDescription || post.excerpt;
+        canonicalPath = `/blog/${post.slug}`;
+        ogType = 'article';
+        ogImage = post.coverImageUrl;
+        noscriptHtml =
+          `<article><h1>${escapeAttr(post.title)}</h1><p>${escapeAttr(post.excerpt)}</p>` +
+          `<p>By ${escapeAttr(post.authorName)}</p>` +
+          `<div>${escapeAttr(post.content.slice(0, 2500))}</div></article>`;
+        jsonLd = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'Article',
+              headline: post.title,
+              description: desc,
+              author: { '@type': 'Person', name: post.authorName },
+              publisher: { '@type': 'Organization', name: SITE_NAME },
+              mainEntityOfPage: `${SITE_ORIGIN}${canonicalPath}`,
+              ...(post.publishedAt ? { datePublished: post.publishedAt } : {}),
+              ...(post.updatedAt ? { dateModified: post.updatedAt } : {}),
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+                { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_ORIGIN}/blog` },
+                { '@type': 'ListItem', position: 3, name: post.title, item: `${SITE_ORIGIN}${canonicalPath}` },
+              ],
+            },
+          ],
+        };
+      }
+    } else if (gameMatch || appMatch || promptMatch) {
+      const slug = decodeURIComponent((gameMatch || appMatch || promptMatch)![1]).toLowerCase();
+      const entry =
+        (gameMatch ? seoByGameSlug.get(slug) : undefined) ??
+        (appMatch ? seoByAppSlug.get(slug) : undefined) ??
+        seoByGameSlug.get(slug) ??
+        seoByAppSlug.get(slug);
+      if (entry) {
+        const isGame = entry.category === 'Game';
+        title = `${entry.title} – Play Free ${isGame ? 'Browser Game' : entry.category} | ${SITE_NAME}`;
+        desc = entry.description;
+        canonicalPath = `${isGame ? '/games/' : '/apps/'}${entry.slug}`;
+        ogImage = entry.imageUrl;
+        noscriptHtml =
+          `<article><h1>${escapeAttr(entry.title)}</h1><p>${escapeAttr(entry.description)}</p>` +
+          `<p>Category: ${escapeAttr(entry.genre)} · By ${escapeAttr(entry.author)}</p>` +
+          `<a href="/">Explore more on VibeZode</a></article>`;
+        jsonLd = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': isGame ? 'VideoGame' : 'SoftwareApplication',
+              name: entry.title,
+              url: `${SITE_ORIGIN}${canonicalPath}`,
+              description: entry.description,
+              ...(isGame ? { genre: entry.genre, gamePlatform: 'Web Browser' } : {}),
+              applicationCategory: isGame ? 'Game' : 'WebApplication',
+              operatingSystem: 'Any',
+              ...(entry.imageUrl ? { image: entry.imageUrl } : {}),
+              author: { '@type': 'Person', name: entry.author },
+              offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+                { '@type': 'ListItem', position: 2, name: entry.genre, item: `${SITE_ORIGIN}/category/${slugifyServer(entry.genre)}` },
+                { '@type': 'ListItem', position: 3, name: entry.title, item: `${SITE_ORIGIN}${canonicalPath}` },
+              ],
+            },
+          ],
+        };
+      }
+    } else if (catMatch) {
+      const slug = decodeURIComponent(catMatch[1]).toLowerCase();
+      const cat = seoGenres.get(slug);
+      if (cat) {
+        title = `${cat.label} Games – Play Free Online | ${SITE_NAME}`;
+        desc = `Play free ${cat.label.toLowerCase()} browser games and explore full AI build prompts on ${SITE_NAME}.`;
+        canonicalPath = `/category/${slug}`;
+        noscriptHtml = `<h1>${escapeAttr(cat.label)} Games</h1><p>${escapeAttr(desc)}</p><a href="/">All Games</a>`;
+      }
+    }
+
+    const canonicalUrl = `${SITE_ORIGIN}${canonicalPath}`;
+    let out = html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeAttr(title)}</title>`)
+      .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${escapeAttr(desc)}" />`)
+      .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${escapeAttr(canonicalUrl)}" />`)
+      .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${escapeAttr(title)}" />`)
+      .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${escapeAttr(desc)}" />`)
+      .replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:type" content="${ogType}" />`)
+      .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${escapeAttr(canonicalUrl)}" />`)
+      .replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${escapeAttr(title)}" />`)
+      .replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${escapeAttr(desc)}" />`)
+      .replace(
+        /<script id="vz-dynamic-jsonld" type="application\/ld\+json">[\s\S]*?<\/script>/i,
+        `<script id="vz-dynamic-jsonld" type="application/ld+json">${JSON.stringify(jsonLd)}</script>`
+      );
+
+    if (ogImage && /^https?:\/\//i.test(ogImage)) {
+      out = out.replace(
+        '</head>',
+        `<meta property="og:image" content="${escapeAttr(ogImage)}" /><meta name="twitter:image" content="${escapeAttr(ogImage)}" /></head>`
+      );
+    }
+
+    out = out.replace(
+      '<div id="root"></div>',
+      `<div id="root"></div><noscript><main style="max-width:760px;margin:0 auto;padding:24px;font-family:sans-serif">${noscriptHtml}</main></noscript>`
+    );
+    return out;
+  };
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -932,9 +1460,35 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get(/^(?!\/api\/).*/, (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          const norm = filePath.replace(/\\/g, '/');
+          if (norm.includes('/assets/') && !norm.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(webp|avif|png|jpg|jpeg|svg|ico|woff2)$/i.test(norm)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+          } else if (norm.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        },
+      })
+    );
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    const cachedIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf8')
+      : '';
+    app.get(/^(?!\/api\/).*/, async (req: Request, res: Response) => {
+      try {
+        const base = cachedIndexHtml || fs.readFileSync(indexHtmlPath, 'utf8');
+        const html = await injectSeoIntoHtml(base, req.path || '/');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        res.send(html);
+      } catch {
+        res.sendFile(indexHtmlPath);
+      }
     });
   }
 

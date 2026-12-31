@@ -112,6 +112,7 @@ service cloud.firestore {
           'ownerId',
           'title',
           'category',
+          'genre',
           'summary',
           'prompt',
           'promptWords',
@@ -128,6 +129,7 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 80
         && data.category is string && (data.category in ['Game', 'App', 'Dashboard'])
+        && (!('genre' in data) || (data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40))
         && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 240
         && data.prompt is string && data.prompt.size() >= 1
         && data.promptWords is int && data.promptWords >= 1
@@ -248,6 +250,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title',
           'category',
+          'genre',
           'summary',
           'prompt',
           'promptWords',
@@ -326,6 +329,118 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow delete: if isOwner() && isValidId(projectId);
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'slug',
+          'title',
+          'excerpt',
+          'content',
+          'category',
+          'authorName',
+          'status',
+          'readingTimeMinutes',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'slug',
+          'title',
+          'excerpt',
+          'content',
+          'category',
+          'tags',
+          'coverImageUrl',
+          'coverImageData',
+          'coverImageAlt',
+          'authorName',
+          'status',
+          'publishedAt',
+          'scheduledFor',
+          'readingTimeMinutes',
+          'seoTitle',
+          'metaDescription',
+          'relatedGameIds',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300
+        && data.content is string && data.content.size() >= 10 && data.content.size() <= 40000
+        && data.category is string && (data.category in [
+          'Gaming',
+          'AI Games',
+          'Vibe Coding',
+          'AI Prompts',
+          'Tutorials',
+          'Trending Games',
+          'Indian Games',
+          'Creator Stories'
+        ])
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 8))
+        && (!('coverImageUrl' in data) || (data.coverImageUrl is string && (data.coverImageUrl.size() == 0 || isValidBannerUrl(data.coverImageUrl))))
+        && isValidCoverImage(data)
+        && (!('coverImageAlt' in data) || (data.coverImageAlt is string && data.coverImageAlt.size() <= 160))
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.status is string && (data.status in ['draft', 'published', 'scheduled'])
+        && (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 40))
+        && (!('scheduledFor' in data) || (data.scheduledFor is string && data.scheduledFor.size() <= 40))
+        && data.readingTimeMinutes is int && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 60
+        && (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 100))
+        && (!('metaDescription' in data) || (data.metaDescription is string && data.metaDescription.size() <= 200))
+        && (!('relatedGameIds' in data) || (data.relatedGameIds is list && data.relatedGameIds.size() <= 6))
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Blog articles: public read ONLY when status == 'published'; owner has full CRUD
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId)
+        && (existing().status == 'published' || isOwner());
+
+      allow list: if resource.data.status == 'published' || isOwner();
+
+      allow create: if isOwner()
+        && isValidId(postId)
+        && isValidBlogPost(incoming())
+        && incoming().slug == postId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner()
+        && isValidId(postId)
+        && isValidBlogPost(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'excerpt',
+          'content',
+          'category',
+          'tags',
+          'coverImageUrl',
+          'coverImageData',
+          'coverImageAlt',
+          'authorName',
+          'status',
+          'publishedAt',
+          'scheduledFor',
+          'readingTimeMinutes',
+          'seoTitle',
+          'metaDescription',
+          'relatedGameIds',
+          'updatedAt',
+          'updatedBy'
+        ]);
+
+      allow delete: if isOwner() && isValidId(postId);
     }
   }
 }

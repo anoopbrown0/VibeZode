@@ -27,6 +27,7 @@ export interface SubmissionDoc {
   ownerId: string;
   title: string;
   category: ProjectCategory;
+  genre?: string;
   summary: string;
   prompt: string;
   promptWords: number;
@@ -90,6 +91,7 @@ export function mapSubmissionToProject(
     index: String(indexNumber).padStart(2, '0'),
     title: data.title,
     category: data.category,
+    ...(data.genre?.trim() ? { genre: data.genre.trim().slice(0, 40) } : {}),
     summary: data.summary,
     description: data.summary,
     prompt: data.prompt,
@@ -159,6 +161,7 @@ export async function createSubmission(input: {
   ownerId: string;
   title: string;
   category: ProjectCategory;
+  genre?: string;
   summary: string;
   prompt: string;
   promptWords: number;
@@ -199,6 +202,10 @@ export async function createSubmission(input: {
     updatedAt: serverTimestamp(),
   };
 
+  const cleanGenre = input.genre?.trim().slice(0, 40);
+  if (cleanGenre) {
+    payload.genre = cleanGenre;
+  }
   if (effectiveCover) {
     payload.coverImageData = effectiveCover;
   }

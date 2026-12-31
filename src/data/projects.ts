@@ -5,14 +5,22 @@ import promptshippedGamesRaw from './promptshippedGames.json';
 import vibegamerMultiplayerRaw from './vibegamerMultiplayer.json';
 import vibemodeAppsRaw from './vibemodeApps.json';
 import superheroTwitter3dGamesRaw from './superheroTwitter3dGames.json';
-import marvelSpiderSwingImg from '../assets/images/marvel_spider_swing_1798631905924.jpg';
-import marvelRepulsorFlightImg from '../assets/images/marvel_repulsor_flight_1798631905325.jpg';
-import marvelThunderBridgeImg from '../assets/images/marvel_thunder_bridge_1798631922296.jpg';
-import marvelGammaSmashImg from '../assets/images/marvel_gamma_smash_1798631906441.jpg';
-import marvelShieldBounceImg from '../assets/images/marvel_shield_bounce_1798631904827.jpg';
-import marvelMultiverseSlingImg from '../assets/images/marvel_multiverse_sling_1798631938610.jpg';
-import marvelPantherDashImg from '../assets/images/marvel_panther_dash_1798631922521.jpg';
-import marvelClawRampageImg from '../assets/images/marvel_claw_rampage_1798631938564.jpg';
+import marvelSpiderSwingImg from '../assets/images/marvel_spider_swing_1798631905924.webp';
+import marvelSpiderSwing480 from '../assets/images/marvel_spider_swing_1798631905924-480w.webp';
+import marvelRepulsorFlightImg from '../assets/images/marvel_repulsor_flight_1798631905325.webp';
+import marvelRepulsorFlight480 from '../assets/images/marvel_repulsor_flight_1798631905325-480w.webp';
+import marvelThunderBridgeImg from '../assets/images/marvel_thunder_bridge_1798631922296.webp';
+import marvelThunderBridge480 from '../assets/images/marvel_thunder_bridge_1798631922296-480w.webp';
+import marvelGammaSmashImg from '../assets/images/marvel_gamma_smash_1798631906441.webp';
+import marvelGammaSmash480 from '../assets/images/marvel_gamma_smash_1798631906441-480w.webp';
+import marvelShieldBounceImg from '../assets/images/marvel_shield_bounce_1798631904827.webp';
+import marvelShieldBounce480 from '../assets/images/marvel_shield_bounce_1798631904827-480w.webp';
+import marvelMultiverseSlingImg from '../assets/images/marvel_multiverse_sling_1798631938610.webp';
+import marvelMultiverseSling480 from '../assets/images/marvel_multiverse_sling_1798631938610-480w.webp';
+import marvelPantherDashImg from '../assets/images/marvel_panther_dash_1798631922521.webp';
+import marvelPantherDash480 from '../assets/images/marvel_panther_dash_1798631922521-480w.webp';
+import marvelClawRampageImg from '../assets/images/marvel_claw_rampage_1798631938564.webp';
+import marvelClawRampage480 from '../assets/images/marvel_claw_rampage_1798631938564-480w.webp';
 import { auditProjectPrompt, type PromptSource } from './promptAudit';
 import type { ProjectMediaItem } from '../lib/media';
 
@@ -46,6 +54,7 @@ export interface ShowcaseProject {
   websiteUrl?: string;
   ownerId?: string;
   imageUrl?: string;
+  imageSrcSet?: string;
   imageAlt?: string;
   media?: ProjectMediaItem[];
   proceduralVariant?: ProceduralVariant;
@@ -179,15 +188,15 @@ interface RawCurated3dGame {
   tags: string[];
 }
 
-const MARVEL_BANNER_MAP: Record<string, string> = {
-  'spider-swing': marvelSpiderSwingImg,
-  'repulsor-flight': marvelRepulsorFlightImg,
-  'thunder-bridge': marvelThunderBridgeImg,
-  'gamma-smash': marvelGammaSmashImg,
-  'shield-bounce': marvelShieldBounceImg,
-  'multiverse-sling': marvelMultiverseSlingImg,
-  'panther-dash': marvelPantherDashImg,
-  'claw-rampage': marvelClawRampageImg,
+const MARVEL_BANNER_MAP: Record<string, { full: string; small: string }> = {
+  'spider-swing': { full: marvelSpiderSwingImg, small: marvelSpiderSwing480 },
+  'repulsor-flight': { full: marvelRepulsorFlightImg, small: marvelRepulsorFlight480 },
+  'thunder-bridge': { full: marvelThunderBridgeImg, small: marvelThunderBridge480 },
+  'gamma-smash': { full: marvelGammaSmashImg, small: marvelGammaSmash480 },
+  'shield-bounce': { full: marvelShieldBounceImg, small: marvelShieldBounce480 },
+  'multiverse-sling': { full: marvelMultiverseSlingImg, small: marvelMultiverseSling480 },
+  'panther-dash': { full: marvelPantherDashImg, small: marvelPantherDash480 },
+  'claw-rampage': { full: marvelClawRampageImg, small: marvelClawRampage480 },
 };
 
 const EXISTING_MARVEL_GAME_IDS = new Set<string>([
@@ -489,7 +498,9 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
       'Single-click launch mechanic with trajectory trail rendering',
       'Automatic local best-score persistence across runs',
     ],
-    imageUrl: '/src/assets/images/game_orbital_arcade_1798351921128.jpg',
+    imageUrl: '/src/assets/images/game_orbital_arcade_1798351921128.webp',
+    imageSrcSet:
+      '/src/assets/images/game_orbital_arcade_1798351921128-480w.webp 480w, /src/assets/images/game_orbital_arcade_1798351921128.webp 800w',
     imageAlt:
       'Sleek white and coral starship tracing a glowing blue plasma arc through golden boost rings around a cerulean planet',
     demoKey: 'orbital',
@@ -517,7 +528,9 @@ const CURATED_EXTRAS: ShowcaseProject[] = [
       'Move counter and instant completion recognition on every solve',
       'Deterministic reset and quick scramble for fresh layouts',
     ],
-    imageUrl: '/src/assets/images/game_isometric_puzzle_1798351922592.jpg',
+    imageUrl: '/src/assets/images/game_isometric_puzzle_1798351922592.webp',
+    imageSrcSet:
+      '/src/assets/images/game_isometric_puzzle_1798351922592-480w.webp 480w, /src/assets/images/game_isometric_puzzle_1798351922592.webp 800w',
     imageAlt:
       'Sunlit isometric architectural puzzle of coral arches, mint glass cubes, and a golden light beam set against pale sky blue',
     demoKey: 'tactile',
@@ -629,7 +642,9 @@ const MARVEL_GAMES: ShowcaseProject[] = (marvelGamesRaw as RawMarvelGame[]).map(
     game.description.length > 140
       ? `${game.description.slice(0, 137).trim()}...`
       : game.description;
-  const imageUrl = MARVEL_BANNER_MAP[game.imageKey];
+  const banner = MARVEL_BANNER_MAP[game.imageKey];
+  const imageUrl = banner?.full;
+  const imageSrcSet = banner ? `${banner.small} 480w, ${banner.full} 800w` : undefined;
 
   return {
     id: `marvel-${game.slug}`,
@@ -653,6 +668,7 @@ const MARVEL_GAMES: ShowcaseProject[] = (marvelGamesRaw as RawMarvelGame[]).map(
     ],
     ...(game.websiteUrl ? { websiteUrl: game.websiteUrl } : {}),
     ...(imageUrl ? { imageUrl } : {}),
+    ...(imageSrcSet ? { imageSrcSet } : {}),
     imageAlt: `Cover art for ${game.title}, a Marvel-inspired ${game.subGenre.toLowerCase()} game`,
     featured: game.featured,
     span: 'normal',

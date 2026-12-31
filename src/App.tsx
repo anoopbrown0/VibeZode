@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
@@ -67,6 +67,23 @@ import {
   type DeviceBreakpoint,
   type SiteDesignConfig,
 } from './lib/designConfig';
+import {
+  applyPageMeta,
+  buildCategoryJsonLd,
+  buildHomeJsonLd,
+  buildProjectJsonLd,
+} from './lib/seo';
+import {
+  DEFAULT_HOME_DESCRIPTION,
+  DEFAULT_HOME_TITLE,
+  getBlogPostPath,
+  getCategoryPath,
+  getProjectPath,
+  getProjectSlug,
+  parseAppRoute,
+  SITE_NAME,
+  slugify,
+} from './lib/slug';
 import { useAuth } from './context/AuthContext';
 import { BrandLogo } from './components/BrandLogo';
 import { BottomDock } from './components/BottomDock';
@@ -80,16 +97,36 @@ import {
 import { AiToolsHeader, FEATURED_AI_TOOLS, ToolEmblem } from './components/AiToolsHeader';
 import { ProductOfTheMonth } from './components/ProductOfTheMonth';
 import { FeaturedRankedSection } from './components/FeaturedRankedSection';
-import { Leaderboard } from './components/Leaderboard';
-import { ShowcaseSection } from './components/ShowcaseSection';
 import { TiltShowcaseCard } from './components/TiltShowcaseCard';
-import { ProjectModal } from './components/ProjectModal';
-import { AdminPanelModal } from './components/AdminPanelModal';
-import { CustomizeEditorPanel } from './components/CustomizeEditorPanel';
-import {
-  SubmitPromptModal,
-  type SubmitProjectPayload,
-} from './components/SubmitPromptModal';
+import type { SubmitProjectPayload } from './components/SubmitPromptModal';
+
+const Leaderboard = lazy(() =>
+  import('./components/Leaderboard').then((m) => ({ default: m.Leaderboard }))
+);
+const ShowcaseSection = lazy(() =>
+  import('./components/ShowcaseSection').then((m) => ({ default: m.ShowcaseSection }))
+);
+const ProjectModal = lazy(() =>
+  import('./components/ProjectModal').then((m) => ({ default: m.ProjectModal }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+const CustomizeEditorPanel = lazy(() =>
+  import('./components/CustomizeEditorPanel').then((m) => ({ default: m.CustomizeEditorPanel }))
+);
+const SubmitPromptModal = lazy(() =>
+  import('./components/SubmitPromptModal').then((m) => ({ default: m.SubmitPromptModal }))
+);
+const BlogHomeSection = lazy(() =>
+  import('./components/BlogHomeSection').then((m) => ({ default: m.BlogHomeSection }))
+);
+const BlogPage = lazy(() =>
+  import('./components/BlogPage').then((m) => ({ default: m.BlogPage }))
+);
+const BlogArticlePage = lazy(() =>
+  import('./components/BlogArticlePage').then((m) => ({ default: m.BlogArticlePage }))
+);
 
 type FilterMode =
   | 'All'
@@ -140,7 +177,8 @@ export default function App() {
     }
   });
 
-  const [activeView, setActiveView] = useState<'discover' | 'showcase' | 'leaderboard'>('discover');
+  const [activeView, setActiveView] = useState<'discover' | 'showcase' | 'leaderboard' | 'blog' | 'blogPost'>('discover');
+  const [activeBlogSlug, setActiveBlogSlug] = useState<string>('');
   const [filter, setFilter] = useState<FilterMode>('Game');
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
   const [appSubFilter, setAppSubFilter] = useState<'all' | 'website' | 'dashboard'>('all');
@@ -467,6 +505,23 @@ export default function App() {
     return p.genre;
   };
 
+  const isPlayableGame = (p: ShowcaseProject) =>
+    Boolean(p.websiteUrl?.trim()) || Boolean(p.demoKey);
+
+  const marvelGames = useMemo(() => {
+    const allMarvel = allProjects.filter(
+      (p) => p.category === 'Game' && getCanonicalGenre(p) === 'Marvel'
+    );
+    const playable = allMarvel.filter(isPlayableGame);
+    const upcoming = allMarvel.filter((p) => !isPlayableGame(p)).slice(0, 2);
+    return [...playable, ...upcoming];
+  }, [allProjects]);
+
+  const marvelGameIds = useMemo(
+    () => new Set(marvelGames.map((p) => p.id)),
+    [marvelGames]
+  );
+
   const availableGenres = useMemo(() => {
     const counts = new Map<string, number>();
     const isAppsView = filter === 'App' || filter === 'Dashboard';
@@ -482,6 +537,9 @@ export default function App() {
         }
       }
     }
+    if (!isAppsView && counts.has('Marvel')) {
+      counts.set('Marvel', marvelGames.length);
+    }
     return [...counts.entries()].sort((a, b) => {
       if (!isAppsView) {
         if (a[0] === 'Marvel') return -1;
@@ -491,17 +549,7 @@ export default function App() {
       }
       return b[1] - a[1] || a[0].localeCompare(b[0]);
     });
-  }, [allProjects, filter]);
-
-  const marvelGames = useMemo(
-    () => allProjects.filter((p) => p.category === 'Game' && getCanonicalGenre(p) === 'Marvel'),
-    [allProjects]
-  );
-
-  const marvelGameIds = useMemo(
-    () => new Set(marvelGames.map((p) => p.id)),
-    [marvelGames]
-  );
+  }, [allProjects, filter, marvelGames.length]);
 
   const showMarvelShelf =
     marvelGames.length > 0 &&
@@ -565,20 +613,42 @@ export default function App() {
       );
     });
 
+    if (selectedGenre === 'Marvel' && (filter === 'Game' || filter === 'All') && !q) {
+      const playable = list.filter(isPlayableGame);
+      const upcoming = list.filter((p) => !isPlayableGame(p)).slice(0, 2);
+      return [...playable, ...upcoming];
+    }
+    let sorted: ShowcaseProject[];
     if (sortMode === 'shortest') {
-      return [...list].sort((a, b) => a.promptWords - b.promptWords);
-    }
-    if (sortMode === 'title') {
-      return [...list].sort((a, b) => a.title.localeCompare(b.title));
-    }
-    if (sortMode === 'popular') {
-      return [...list].sort(
+      sorted = [...list].sort((a, b) => a.promptWords - b.promptWords);
+    } else if (sortMode === 'title') {
+      sorted = [...list].sort((a, b) => a.title.localeCompare(b.title));
+    } else {
+      sorted = [...list].sort(
         (a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title)
       );
     }
-    return [...list].sort(
-      (a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title)
-    );
+
+    // Show all other coming soon games right inside the Games section so they stay visible without crowding the Marvel shelf
+    if (showMarvelShelf && sortMode === 'curated' && !q) {
+      const overflowUpcoming = sorted.filter(
+        (p) => p.category === 'Game' && !isPlayableGame(p) && !marvelGameIds.has(p.id)
+      );
+      if (overflowUpcoming.length > 0) {
+        const overflowIds = new Set(overflowUpcoming.map((p) => p.id));
+        const rest = sorted.filter((p) => !overflowIds.has(p.id));
+        const restGames = rest.filter((p) => p.category === 'Game');
+        const insertGameIdx = Math.min(Math.max(0, 25 - overflowUpcoming.length), restGames.length);
+        const nonGames = rest.filter((p) => p.category !== 'Game');
+        return [
+          ...restGames.slice(0, insertGameIdx),
+          ...overflowUpcoming,
+          ...restGames.slice(insertGameIdx),
+          ...nonGames,
+        ];
+      }
+    }
+    return sorted;
   }, [curatedProjects, filter, selectedGenre, appSubFilter, selectedToolId, savedIds, searchQuery, sortMode, showMarvelShelf, marvelGameIds]);
 
   const activeProject = useMemo(
@@ -586,10 +656,60 @@ export default function App() {
     [curatedProjects, allProjects, activeProjectId]
   );
 
-  // Auto-open a shared game or app when its redirect parameter is present in the URL
+  // Resolve initial SEO-friendly path (/games/:slug, /apps/:slug, /prompts/:slug, /category/:slug, /blog, /blog/:slug, /showcase, /leaderboard) and legacy query params
   const handledShareLinkRef = useRef(false);
   useEffect(() => {
     if (handledShareLinkRef.current || typeof window === 'undefined') return;
+    const findProjectBySlug = (slug: string) => {
+      const target = slug.toLowerCase();
+      return (
+        allProjects.find((p) => getProjectSlug(p) === target) ??
+        allProjects.find((p) => p.id.toLowerCase() === target)
+      );
+    };
+
+    const route = parseAppRoute(window.location.pathname);
+    if (route.kind === 'showcase') {
+      setActiveView('showcase');
+      handledShareLinkRef.current = true;
+      return;
+    }
+    if (route.kind === 'leaderboard') {
+      setActiveView('leaderboard');
+      handledShareLinkRef.current = true;
+      return;
+    }
+    if (route.kind === 'blog') {
+      setActiveView('blog');
+      handledShareLinkRef.current = true;
+      return;
+    }
+    if (route.kind === 'blogPost' && route.slug) {
+      setActiveBlogSlug(route.slug);
+      setActiveView('blogPost');
+      handledShareLinkRef.current = true;
+      return;
+    }
+    if (route.kind === 'category' && route.slug) {
+      const matchedGenre = availableGenres.find(([g]) => slugify(g) === route.slug)?.[0];
+      if (matchedGenre) {
+        setActiveView('discover');
+        setFilter('Game');
+        setSelectedGenre(matchedGenre);
+        handledShareLinkRef.current = true;
+        return;
+      }
+    }
+    if ((route.kind === 'game' || route.kind === 'app' || route.kind === 'prompt') && route.slug) {
+      const match = findProjectBySlug(route.slug);
+      if (match) {
+        setActiveView('discover');
+        setActiveProjectId(match.id);
+        handledShareLinkRef.current = true;
+        return;
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
     const sharedId =
       params.get('game') || params.get('app') || params.get('project') || params.get('item');
@@ -597,37 +717,135 @@ export default function App() {
       handledShareLinkRef.current = true;
       return;
     }
-    const match = allProjects.find((p) => p.id === sharedId);
+    const match = allProjects.find((p) => p.id === sharedId) ?? findProjectBySlug(sharedId);
     if (match) {
       handledShareLinkRef.current = true;
       setActiveProjectId(match.id);
     }
-  }, [allProjects]);
+  }, [allProjects, availableGenres]);
 
-  // Keep the browser URL synced with the currently open card popup so copying either URL works
+  // Keep the browser URL synced with clean SEO path when opening a game/app modal
   useEffect(() => {
     if (typeof window === 'undefined' || !activeProject) return;
-    const url = new URL(window.location.href);
-    const paramKey = activeProject.category === 'Game' ? 'game' : 'app';
-    url.searchParams.delete('game');
-    url.searchParams.delete('app');
-    url.searchParams.delete('project');
-    url.searchParams.delete('item');
-    url.searchParams.set(paramKey, activeProject.id);
-    if (url.toString() !== window.location.href) {
-      window.history.replaceState({}, '', url.toString());
+    const nextPath = getProjectPath(activeProject);
+    if (window.location.pathname !== nextPath) {
+      window.history.replaceState({}, '', nextPath);
     }
   }, [activeProject]);
 
-  // Respond to back/forward navigation between shared item links
+  // Dynamic per-page SEO meta tags & accurate JSON-LD
+  useEffect(() => {
+    if (activeProject) {
+      const isGame = activeProject.category === 'Game';
+      applyPageMeta({
+        title: `${activeProject.title} – Play Free ${isGame ? 'Browser Game' : activeProject.category} | ${SITE_NAME}`,
+        description: activeProject.summary || activeProject.description,
+        path: getProjectPath(activeProject),
+        image:
+          activeProject.imageUrl && !activeProject.imageUrl.startsWith('data:')
+            ? activeProject.imageUrl
+            : undefined,
+        jsonLd: buildProjectJsonLd(activeProject),
+      });
+      return;
+    }
+    if (activeView === 'blog' || activeView === 'blogPost') {
+      // Handled inside BlogPage / BlogArticlePage
+      return;
+    }
+    if (activeView === 'showcase') {
+      applyPageMeta({
+        title: `Showcase – Discover AI-Built Games, Apps & Tools | ${SITE_NAME}`,
+        description:
+          'Browse curated games, apps, and dashboards built with AI prompts on the VibeZode Showcase marketplace.',
+        path: '/showcase',
+        jsonLd: buildCategoryJsonLd('Showcase', '/showcase', allProjects.slice(0, 20)),
+      });
+      return;
+    }
+    if (activeView === 'leaderboard') {
+      applyPageMeta({
+        title: `Leaderboard – Top Free Browser Games & AI Apps | ${SITE_NAME}`,
+        description:
+          'See the most-played free browser games and AI-built apps ranked on the VibeZode Leaderboard.',
+        path: '/leaderboard',
+        jsonLd: buildCategoryJsonLd(
+          'Leaderboard',
+          '/leaderboard',
+          [...allProjects].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0)).slice(0, 20)
+        ),
+      });
+      return;
+    }
+    if (selectedGenre !== 'All' && (filter === 'Game' || filter === 'All')) {
+      const catPath = getCategoryPath(selectedGenre);
+      applyPageMeta({
+        title: `${selectedGenre} Games – Play Free Online | ${SITE_NAME}`,
+        description: `Play free ${selectedGenre.toLowerCase()} browser games and explore full AI build prompts on ${SITE_NAME}.`,
+        path: catPath,
+        jsonLd: buildCategoryJsonLd(`${selectedGenre} Games`, catPath, filteredProjects.slice(0, 20)),
+      });
+      return;
+    }
+    applyPageMeta({
+      title: DEFAULT_HOME_TITLE,
+      description: DEFAULT_HOME_DESCRIPTION,
+      path: '/',
+      jsonLd: buildHomeJsonLd(),
+    });
+  }, [activeProject, activeView, selectedGenre, filter, allProjects, filteredProjects]);
+
+  // Respond to back/forward navigation across clean routes
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
+      const route = parseAppRoute(window.location.pathname);
+      if (route.kind === 'showcase') {
+        setActiveProjectId(null);
+        setActiveView('showcase');
+        return;
+      }
+      if (route.kind === 'leaderboard') {
+        setActiveProjectId(null);
+        setActiveView('leaderboard');
+        return;
+      }
+      if (route.kind === 'blog') {
+        setActiveProjectId(null);
+        setActiveView('blog');
+        return;
+      }
+      if (route.kind === 'blogPost' && route.slug) {
+        setActiveProjectId(null);
+        setActiveBlogSlug(route.slug);
+        setActiveView('blogPost');
+        return;
+      }
+      if (route.kind === 'category' && route.slug) {
+        setActiveProjectId(null);
+        const matchedGenre = availableGenres.find(([g]) => slugify(g) === route.slug)?.[0];
+        if (matchedGenre) {
+          setActiveView('discover');
+          setFilter('Game');
+          setSelectedGenre(matchedGenre);
+        }
+        return;
+      }
+      if ((route.kind === 'game' || route.kind === 'app' || route.kind === 'prompt') && route.slug) {
+        const match =
+          allProjects.find((p) => getProjectSlug(p) === route.slug) ??
+          allProjects.find((p) => p.id.toLowerCase() === route.slug);
+        if (match) {
+          setActiveProjectId(match.id);
+          return;
+        }
+      }
       const params = new URLSearchParams(window.location.search);
       const sharedId =
         params.get('game') || params.get('app') || params.get('project') || params.get('item');
       if (!sharedId) {
         setActiveProjectId(null);
+        setActiveView('discover');
         return;
       }
       const match = allProjects.find((p) => p.id === sharedId);
@@ -635,7 +853,7 @@ export default function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [allProjects]);
+  }, [allProjects, availableGenres]);
 
   const featuredApps = useMemo(() => {
     return allProjects
@@ -677,6 +895,7 @@ export default function App() {
       ownerId: user.uid,
       title: payload.title,
       category: payload.category,
+      genre: payload.genre,
       summary: payload.summary,
       prompt: payload.prompt,
       promptWords: payload.promptWords,
@@ -693,6 +912,7 @@ export default function App() {
         ownerId: user.uid,
         title: payload.title,
         category: payload.category,
+        ...(payload.genre?.trim() ? { genre: payload.genre.trim().slice(0, 40) } : {}),
         summary: payload.summary,
         prompt: payload.prompt,
         promptWords: payload.promptWords,
@@ -1043,6 +1263,9 @@ export default function App() {
     if (nextFilter !== 'Game' && nextFilter !== 'All') {
       setSelectedGenre('All');
     }
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
     if (scrollTarget === 'wall') {
       window.setTimeout(() => {
         document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth' });
@@ -1054,11 +1277,37 @@ export default function App() {
 
   const handleOpenLeaderboard = () => {
     setActiveView('leaderboard');
+    if (typeof window !== 'undefined' && window.location.pathname !== '/leaderboard') {
+      window.history.pushState({}, '', '/leaderboard');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenShowcase = () => {
     setActiveView('showcase');
+    if (typeof window !== 'undefined' && window.location.pathname !== '/showcase') {
+      window.history.pushState({}, '', '/showcase');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenBlog = () => {
+    setActiveView('blog');
+    if (typeof window !== 'undefined' && window.location.pathname !== '/blog') {
+      window.history.pushState({}, '', '/blog');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenBlogPost = (slug: string) => {
+    setActiveBlogSlug(slug);
+    setActiveView('blogPost');
+    if (typeof window !== 'undefined') {
+      const next = getBlogPostPath(slug);
+      if (window.location.pathname !== next) {
+        window.history.pushState({}, '', next);
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1273,52 +1522,76 @@ export default function App() {
         style={customPageBg ? { backgroundColor: customPageBg } : undefined}
         className="flex-1 bg-white dark:bg-[#060913] transition-colors duration-200"
       >
-        {activeView === 'leaderboard' ? (
-          <Leaderboard
-            projects={allProjects}
-            gameFeaturedIds={gameFeaturedIds}
-            appFeaturedIds={appFeaturedIds}
-            savedIds={savedIds}
-            likedIds={likedIds}
-            currentUserUid={user?.uid}
-            isSiteOwner={isSiteOwner}
-            cardScale={activeLayout.cardScale}
-            cardLayout={activeDesign.cards.layout}
-            cardDarkOverlay={activeDesign.cards.darkOverlay}
-            containerStyle={containerStyleOverride}
-            gridStyle={gridStyleOverride}
-            onToggleSave={toggleSave}
-            onToggleLike={toggleLike}
-            onOpenProject={(p) => setActiveProjectId(p.id)}
-            onUpdateImage={handleUpdateProjectImage}
-            getAdminRank={isSiteOwner ? getAdminRank : undefined}
-            onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-            onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
-            onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
-          />
+        {activeView === 'blog' ? (
+          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading blog...</div>}>
+            <BlogPage
+              onGoHome={() => handleSelectNav('All', 'top')}
+              onOpenPost={handleOpenBlogPost}
+              containerStyle={containerStyleOverride}
+            />
+          </Suspense>
+        ) : activeView === 'blogPost' ? (
+          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading article...</div>}>
+            <BlogArticlePage
+              slug={activeBlogSlug}
+              projects={allProjects}
+              onGoHome={() => handleSelectNav('All', 'top')}
+              onOpenBlog={handleOpenBlog}
+              onOpenPost={handleOpenBlogPost}
+              onOpenProject={(p) => setActiveProjectId(p.id)}
+              containerStyle={containerStyleOverride}
+            />
+          </Suspense>
+        ) : activeView === 'leaderboard' ? (
+          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading leaderboard...</div>}>
+            <Leaderboard
+              projects={allProjects}
+              gameFeaturedIds={gameFeaturedIds}
+              appFeaturedIds={appFeaturedIds}
+              savedIds={savedIds}
+              likedIds={likedIds}
+              currentUserUid={user?.uid}
+              isSiteOwner={isSiteOwner}
+              cardScale={activeLayout.cardScale}
+              cardLayout={activeDesign.cards.layout}
+              cardDarkOverlay={activeDesign.cards.darkOverlay}
+              containerStyle={containerStyleOverride}
+              gridStyle={gridStyleOverride}
+              onToggleSave={toggleSave}
+              onToggleLike={toggleLike}
+              onOpenProject={(p) => setActiveProjectId(p.id)}
+              onUpdateImage={handleUpdateProjectImage}
+              getAdminRank={isSiteOwner ? getAdminRank : undefined}
+              onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
+              onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+              onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
+            />
+          </Suspense>
         ) : activeView === 'showcase' ? (
-          <ShowcaseSection
-            projects={allProjects}
-            featuredIds={featuredIds}
-            savedIds={savedIds}
-            likedIds={likedIds}
-            currentUserUid={user?.uid}
-            aiIconMode={activeDesign.aiIconMode}
-            isSiteOwner={isSiteOwner}
-            cardScale={activeLayout.cardScale}
-            cardLayout={activeDesign.cards.layout}
-            cardDarkOverlay={activeDesign.cards.darkOverlay}
-            containerStyle={containerStyleOverride}
-            gridStyle={gridStyleOverride}
-            onToggleSave={toggleSave}
-            onToggleLike={toggleLike}
-            onOpenProject={(p) => setActiveProjectId(p.id)}
-            onUpdateImage={handleUpdateProjectImage}
-            getAdminRank={isSiteOwner ? getAdminRank : undefined}
-            onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-            onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
-            onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
-          />
+          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading showcase...</div>}>
+            <ShowcaseSection
+              projects={allProjects}
+              featuredIds={featuredIds}
+              savedIds={savedIds}
+              likedIds={likedIds}
+              currentUserUid={user?.uid}
+              aiIconMode={activeDesign.aiIconMode}
+              isSiteOwner={isSiteOwner}
+              cardScale={activeLayout.cardScale}
+              cardLayout={activeDesign.cards.layout}
+              cardDarkOverlay={activeDesign.cards.darkOverlay}
+              containerStyle={containerStyleOverride}
+              gridStyle={gridStyleOverride}
+              onToggleSave={toggleSave}
+              onToggleLike={toggleLike}
+              onOpenProject={(p) => setActiveProjectId(p.id)}
+              onUpdateImage={handleUpdateProjectImage}
+              getAdminRank={isSiteOwner ? getAdminRank : undefined}
+              onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
+              onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+              onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
+            />
+          </Suspense>
         ) : (
           <>
             <AiToolsHeader
@@ -1591,7 +1864,7 @@ export default function App() {
                     </div>
 
                     <ProjectCardGrid
-                      projects={showSplitHome ? marvelGames.slice(0, 5) : marvelGames}
+                      projects={marvelGames}
                       keyPrefix="marvel-shelf"
                       savedIds={savedIds}
                       likedIds={likedIds}
@@ -1802,6 +2075,29 @@ export default function App() {
         )}
       </main>
 
+      {activeView === 'discover' && (
+        <Suspense fallback={null}>
+          <BlogHomeSection
+            onOpenBlog={handleOpenBlog}
+            onOpenPost={handleOpenBlogPost}
+            containerStyle={containerStyleOverride}
+          />
+        </Suspense>
+      )}
+
+      {activeView === 'showcase' && (
+        <Suspense fallback={null}>
+          <BlogHomeSection
+            onOpenBlog={handleOpenBlog}
+            onOpenPost={handleOpenBlogPost}
+            containerStyle={containerStyleOverride}
+            limit={100}
+            heading="All Blog Articles"
+            showEmpty
+          />
+        </Suspense>
+      )}
+
       <footer className="relative border-t border-[#E2E8F0] dark:border-white/10 pt-8 pb-28 sm:pt-10 sm:pb-24 bg-[#F8FAFC] dark:bg-[#040914] transition-colors duration-200 overflow-hidden">
         {/* Subtle top electric-blue hairline glow */}
         <div
@@ -1953,34 +2249,61 @@ export default function App() {
               <span>© 2026 Vibezode</span>
             </div>
             <div className="flex flex-wrap items-center gap-5 font-medium">
-              <button
-                type="button"
-                onClick={() => handleSelectNav('Game', 'wall')}
+              <a
+                href="/category/arcade"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleSelectNav('Game', 'wall');
+                }}
                 className="hover:text-[#0A0F1D] dark:hover:text-white transition-colors"
               >
                 Games
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectNav('App', 'wall')}
+              </a>
+              <a
+                href="/showcase"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleSelectNav('App', 'wall');
+                }}
                 className="hover:text-[#0A0F1D] dark:hover:text-white transition-colors"
               >
                 Apps
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectNav('Dashboard', 'wall')}
+              </a>
+              <a
+                href="/showcase"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleSelectNav('Dashboard', 'wall');
+                }}
                 className="hover:text-[#0A0F1D] dark:hover:text-white transition-colors"
               >
                 Dashboards
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenLeaderboard}
+              </a>
+              <a
+                href="/leaderboard"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleOpenLeaderboard();
+                }}
                 className="hover:text-[#0A0F1D] dark:hover:text-white transition-colors"
               >
                 Leaderboard
-              </button>
+              </a>
+              <a
+                href="/blog"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleOpenBlog();
+                }}
+                className="hover:text-[#0A0F1D] dark:hover:text-white transition-colors"
+              >
+                Blog
+              </a>
               <button
                 type="button"
                 onClick={() => setSubmitOpen(true)}
@@ -2107,7 +2430,7 @@ export default function App() {
 
       {/* Glassmorphism bottom bar matching banner theme across all views */}
       <BottomDock
-        activeView={activeView}
+        activeView={activeView === 'blog' || activeView === 'blogPost' ? 'discover' : activeView}
         activeFilter={filter}
         savedCount={savedIds.length}
         onSelectFilter={(next) => handleSelectNav(next, 'top')}
@@ -2116,122 +2439,125 @@ export default function App() {
         onOpenSubmit={() => setSubmitOpen(true)}
       />
 
-      <ProjectModal
-        project={activeProject}
-        isSaved={activeProject ? savedIds.includes(activeProject.id) : false}
-        canDelete={Boolean(
-          activeProject?.isUserSubmitted &&
-            user &&
-            (activeProject.ownerId === user.uid || isSiteOwner)
-        )}
-        isOwner={isSiteOwner}
-        onClose={() => {
-          setActiveProjectId(null);
-          if (typeof window !== 'undefined') {
-            const url = new URL(window.location.href);
-            if (
-              url.searchParams.has('game') ||
-              url.searchParams.has('app') ||
-              url.searchParams.has('project') ||
-              url.searchParams.has('item')
-            ) {
-              url.searchParams.delete('game');
-              url.searchParams.delete('app');
-              url.searchParams.delete('project');
-              url.searchParams.delete('item');
-              window.history.replaceState({}, '', url.toString());
+      {activeProject && (
+        <Suspense fallback={null}>
+          <ProjectModal
+            project={activeProject}
+            isSaved={savedIds.includes(activeProject.id)}
+            canDelete={Boolean(
+              activeProject.isUserSubmitted &&
+                user &&
+                (activeProject.ownerId === user.uid || isSiteOwner)
+            )}
+            isOwner={isSiteOwner}
+            onClose={() => {
+              setActiveProjectId(null);
+              if (typeof window !== 'undefined') {
+                const route = parseAppRoute(window.location.pathname);
+                if (route.kind === 'game' || route.kind === 'app' || route.kind === 'prompt') {
+                  window.history.replaceState({}, '', '/');
+                }
+              }
+            }}
+            onPrev={() => cycleProject(-1)}
+            onNext={() => cycleProject(1)}
+            onToggleSave={toggleSave}
+            onDelete={(id) =>
+              void handleDeleteProject(id).catch((err) =>
+                showToast(err instanceof Error ? err.message : 'Could not delete entry.')
+              )
             }
-          }
-        }}
-        onPrev={() => cycleProject(-1)}
-        onNext={() => cycleProject(1)}
-        onToggleSave={toggleSave}
-        onDelete={(id) =>
-          void handleDeleteProject(id).catch((err) =>
-            showToast(err instanceof Error ? err.message : 'Could not delete entry.')
-          )
-        }
-        onUpdateImage={handleUpdateProjectImage}
-        onShare={(p) => showToast(`Share link copied for ${p.title}!`)}
-        onOwnerEdit={(id) => {
-          setActiveProjectId(null);
-          openOwnerPanel('manage', id);
-        }}
-        onOwnerDelete={(p) => {
-          setActiveProjectId(null);
-          setPendingDelete(p);
-        }}
-      />
+            onUpdateImage={handleUpdateProjectImage}
+            onShare={(p) => showToast(`Share link copied for ${p.title}!`)}
+            onOwnerEdit={(id) => {
+              setActiveProjectId(null);
+              openOwnerPanel('manage', id);
+            }}
+            onOwnerDelete={(p) => {
+              setActiveProjectId(null);
+              setPendingDelete(p);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <SubmitPromptModal
-        isOpen={submitOpen}
-        onClose={() => setSubmitOpen(false)}
-        onSubmit={handleCreateSubmission}
-      />
+      {submitOpen && (
+        <Suspense fallback={null}>
+          <SubmitPromptModal
+            isOpen={submitOpen}
+            onClose={() => setSubmitOpen(false)}
+            onSubmit={handleCreateSubmission}
+          />
+        </Suspense>
+      )}
 
-      {isSiteOwner && (
-        <AdminPanelModal
-          isOpen={adminOpen}
-          user={user}
-          projects={allProjects}
-          rawProjects={adminRawProjects}
-          overrides={catalogOverrides}
-          featured={featuredPlacements}
-          designConfig={publishedDesign}
-          initialProjectId={adminEditId}
-          initialTab={adminTab}
-          onClose={() => setAdminOpen(false)}
-          onSaveFeatured={handleSaveFeatured}
-          onSaveOverride={handleSaveOverride}
-          onResetOverride={handleResetOverride}
-          onDeleteSubmission={handleDeleteProject}
-          onRequestDelete={(project) => setPendingDelete(project)}
-          onCreateEntry={handleCreateSubmission}
-          onSaveLayoutSettings={async (nextConfig) => {
-            if (!user || !isSiteOwner) {
-              throw new Error('Only the verified site owner can update layout settings.');
-            }
-            const saved = await publishDesign(user, nextConfig);
-            setPublishedDesign(saved);
-            setDraftDesign(saved);
-            setDesignDirty(false);
-            showToast('Padding settings published live.');
-          }}
-          onOpenCustomizer={() => {
-            setAdminOpen(false);
-            setDesignStatus('');
-            setDesignError('');
-            setCustomizeDevice(viewportBreakpoint);
-            setCustomizeMode(true);
-          }}
-        />
+      {isSiteOwner && adminOpen && (
+        <Suspense fallback={null}>
+          <AdminPanelModal
+            isOpen={adminOpen}
+            user={user}
+            projects={allProjects}
+            rawProjects={adminRawProjects}
+            overrides={catalogOverrides}
+            featured={featuredPlacements}
+            designConfig={publishedDesign}
+            initialProjectId={adminEditId}
+            initialTab={adminTab}
+            onClose={() => setAdminOpen(false)}
+            onSaveFeatured={handleSaveFeatured}
+            onSaveOverride={handleSaveOverride}
+            onResetOverride={handleResetOverride}
+            onDeleteSubmission={handleDeleteProject}
+            onRequestDelete={(project) => setPendingDelete(project)}
+            onCreateEntry={handleCreateSubmission}
+            onSaveLayoutSettings={async (nextConfig) => {
+              if (!user || !isSiteOwner) {
+                throw new Error('Only the verified site owner can update layout settings.');
+              }
+              const saved = await publishDesign(user, nextConfig);
+              setPublishedDesign(saved);
+              setDraftDesign(saved);
+              setDesignDirty(false);
+              showToast('Padding settings published live.');
+            }}
+            onOpenCustomizer={() => {
+              setAdminOpen(false);
+              setDesignStatus('');
+              setDesignError('');
+              setCustomizeDevice(viewportBreakpoint);
+              setCustomizeMode(true);
+            }}
+          />
+        </Suspense>
       )}
 
       {isSiteOwner && customizeMode && (
-        <CustomizeEditorPanel
-          isOwner={isSiteOwner}
-          config={draftDesign}
-          activeDevice={customizeDevice}
-          canUndo={designPast.length > 0}
-          canRedo={designFuture.length > 0}
-          saving={designSaving}
-          publishing={designPublishing}
-          dirty={designDirty}
-          statusMessage={designStatus}
-          errorMessage={designError}
-          onChangeDevice={setCustomizeDevice}
-          onChangeConfig={updateDraftConfig}
-          onUndo={handleUndoDesign}
-          onRedo={handleRedoDesign}
-          onReset={handleResetDesign}
-          onSaveDraft={() => void handleSaveDraftDesign()}
-          onPublish={() => void handlePublishDesign()}
-          onOpenAdminPanel={() => {
-            setCustomizeMode(false);
-            openOwnerPanel('manage');
-          }}
-          onClose={() => setCustomizeMode(false)}
-        />
+        <Suspense fallback={null}>
+          <CustomizeEditorPanel
+            isOwner={isSiteOwner}
+            config={draftDesign}
+            activeDevice={customizeDevice}
+            canUndo={designPast.length > 0}
+            canRedo={designFuture.length > 0}
+            saving={designSaving}
+            publishing={designPublishing}
+            dirty={designDirty}
+            statusMessage={designStatus}
+            errorMessage={designError}
+            onChangeDevice={setCustomizeDevice}
+            onChangeConfig={updateDraftConfig}
+            onUndo={handleUndoDesign}
+            onRedo={handleRedoDesign}
+            onReset={handleResetDesign}
+            onSaveDraft={() => void handleSaveDraftDesign()}
+            onPublish={() => void handlePublishDesign()}
+            onOpenAdminPanel={() => {
+              setCustomizeMode(false);
+              openOwnerPanel('manage');
+            }}
+            onClose={() => setCustomizeMode(false)}
+          />
+        </Suspense>
       )}
 
       {/* Owner-only inline delete confirmation dialog */}

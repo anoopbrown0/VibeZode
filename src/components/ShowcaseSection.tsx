@@ -7,7 +7,6 @@ import {
   ChevronUp,
   ExternalLink,
   Gamepad2,
-  Layers,
   LayoutGrid,
   Monitor,
   Play,
@@ -57,7 +56,7 @@ interface ShowcaseSectionProps {
 
 type ShowcaseCategory = 'All' | ProjectCategory;
 
-const INITIAL_SHOWCASE_COUNT = 30;
+const INITIAL_SHOWCASE_COUNT = 20;
 
 export function ShowcaseSection({
   projects,
@@ -206,7 +205,18 @@ export function ShowcaseSection({
       if (!g) continue;
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
-    return Array.from(counts.entries())
+    const isPlayable = (p: ShowcaseProject) =>
+      Boolean(p.websiteUrl?.trim()) || Boolean(p.demoKey);
+    const entries = Array.from(counts.entries()).map(([name, count]): [string, number] => {
+      if (name === 'Marvel') {
+        const allMarvel = scope.filter((p) => (p.genre?.trim() ?? '') === 'Marvel');
+        const playable = allMarvel.filter(isPlayable).length;
+        const upcoming = Math.min(2, allMarvel.filter((p) => !isPlayable(p)).length);
+        return [name, playable + upcoming];
+      }
+      return [name, count];
+    });
+    return entries
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 14)
       .map(([name, count]) => ({ name, count }));
@@ -312,6 +322,13 @@ export function ShowcaseSection({
           list = [...pinned, ...list.filter((p) => !seen.has(p.id))];
         }
       }
+    }
+    if (genreFilter === 'Marvel') {
+      const isPlayable = (p: ShowcaseProject) =>
+        Boolean(p.websiteUrl?.trim()) || Boolean(p.demoKey);
+      const playable = list.filter(isPlayable);
+      const upcoming = list.filter((p) => !isPlayable(p)).slice(0, 2);
+      return [...playable, ...upcoming];
     }
     return list;
   }, [projects, category, genreFilter, collectionFilter, toolFilter, normalizedQuery, sortMode, featuredIds]);
@@ -483,28 +500,144 @@ export function ShowcaseSection({
         </div>
       </div>
 
-      {/* Two clear sections separated by a complete top-to-bottom line: Latest Apps and Games | Latest Game */}
-      {(activeSpotlight || latestGames.length > 0) && (
-        <div className="pb-4 md:pb-6 border-b border-[#E2E8F0] dark:border-white/[0.08]">
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px] items-stretch">
-            {/* Section 1: Latest Apps and Games (auto-rotating spotlight mixing both) */}
-            {activeSpotlight && (
-              <div
-                className="@container flex flex-col min-w-0 lg:pr-6"
-                onMouseEnter={() => setIsAppsPaused(true)}
-                onMouseLeave={() => setIsAppsPaused(false)}
-                onFocusCapture={() => setIsAppsPaused(true)}
-                onBlurCapture={() => setIsAppsPaused(false)}
+      {/* Search showcase aligned left below banner + Latest Game (left) | Latest Apps and Games (right) */}
+      <div className="pb-4 md:pb-6 border-b border-[#E2E8F0] dark:border-white/[0.08]">
+        {/* Mobile & Tablet (< lg): Search showcase aligned left just below the banner */}
+        <div className="lg:hidden mb-4">
+          <div className="relative w-full max-w-md">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setVisibleCount(INITIAL_SHOWCASE_COUNT);
+              }}
+              placeholder="Search showcase..."
+              aria-label="Search showcase apps and games"
+              className="w-full h-10 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white"
               >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
-                    Latest Apps and Games
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)] items-stretch">
+          {/* Left Column (Desktop lg+): Search showcase + Latest Game */}
+          <aside
+            aria-label="Search showcase and latest games"
+            className="hidden lg:flex flex-col min-w-0 lg:pr-6"
+          >
+            <div className="relative mb-4 shrink-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                }}
+                placeholder="Search showcase..."
+                aria-label="Search showcase apps and games"
+                className="w-full h-9 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setVisibleCount(INITIAL_SHOWCASE_COUNT);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {latestGames.length > 0 && (
+              <>
+                <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+                  <h2 className="inline-flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
+                    <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
+                    <span>Latest Game</span>
                   </h2>
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-medium text-[#64748B] dark:text-[#94A3B8]">
-                      <Calendar className="w-3.5 h-3.5 shrink-0" />
-                      <span>{activeSpotlight.released}</span>
-                    </span>
+                </div>
+
+                <div className="relative flex-1 min-h-0">
+                  <div className="lg:absolute lg:inset-0 space-y-1.5 overflow-y-auto pr-1">
+                    {latestGames.map((game) => (
+                      <button
+                        key={`top-latest-${game.id}`}
+                        type="button"
+                        onClick={() => onOpenProject(game)}
+                        className="w-full group flex items-center gap-2.5 p-1.5 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] transition-colors"
+                      >
+                        <div className="relative w-[84px] aspect-[16/10] rounded-lg overflow-hidden bg-[#F1F5F9] dark:bg-[#060B17] shrink-0">
+                          {game.imageUrl && (
+                            <img
+                              src={game.imageUrl}
+                              alt={game.title}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              decoding="async"
+                              className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12.5px] font-bold text-[#0A0F1D] dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-[#7DD3FC] truncate transition-colors">
+                            {game.title}
+                          </p>
+                          <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] tabular-nums mt-0.5">
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            <span>{formatCompactCount(game.plays ?? 0)} plays</span>
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </aside>
+
+          {/* Right Column: Latest Apps and Games (auto-rotating spotlight mixing both) */}
+          {activeSpotlight && (
+            <div
+              className="@container flex flex-col min-w-0 lg:pl-6 lg:border-l border-[#CBD5E1] dark:border-white/[0.12]"
+              onMouseEnter={() => setIsAppsPaused(true)}
+              onMouseLeave={() => setIsAppsPaused(false)}
+              onFocusCapture={() => setIsAppsPaused(true)}
+              onBlurCapture={() => setIsAppsPaused(false)}
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
+                  Latest Apps and Games
+                </h2>
+                <div className="flex items-center gap-2 sm:gap-3">
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    <span>{activeSpotlight.released}</span>
+                  </span>
                     {spotlightItems.length > 1 && (
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -736,59 +869,8 @@ export function ShowcaseSection({
                 )}
               </div>
             )}
-
-            {/* Section 2: Latest Game (pinned in the right-hand corner) */}
-            {latestGames.length > 0 && (
-              <aside
-                aria-label="Latest games"
-                className="hidden lg:flex flex-col min-w-0 lg:pl-6 lg:border-l border-[#CBD5E1] dark:border-white/[0.12]"
-              >
-                <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-                  <h2 className="inline-flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-[#0A0F1D] dark:text-white">
-                    <Gamepad2 className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#7DD3FC]" />
-                    <span>Latest Game</span>
-                  </h2>
-                </div>
-
-                <div className="relative flex-1 min-h-0">
-                  <div className="lg:absolute lg:inset-0 space-y-1.5 overflow-y-auto pr-1">
-                    {latestGames.map((game) => (
-                      <button
-                        key={`top-latest-${game.id}`}
-                        type="button"
-                        onClick={() => onOpenProject(game)}
-                        className="w-full group flex items-center gap-2.5 p-1.5 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-white/[0.06] transition-colors"
-                      >
-                        <div className="relative w-[84px] aspect-[16/10] rounded-lg overflow-hidden bg-[#F1F5F9] dark:bg-[#060B17] shrink-0">
-                          {game.imageUrl && (
-                            <img
-                              src={game.imageUrl}
-                              alt={game.title}
-                              referrerPolicy="no-referrer"
-                              loading="lazy"
-                              decoding="async"
-                              className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                            />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[12.5px] font-bold text-[#0A0F1D] dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-[#7DD3FC] truncate transition-colors">
-                            {game.title}
-                          </p>
-                          <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] tabular-nums mt-0.5">
-                            <Play className="w-2.5 h-2.5 fill-current" />
-                            <span>{formatCompactCount(game.plays ?? 0)} plays</span>
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </aside>
-            )}
-          </div>
         </div>
-      )}
+      </div>
 
       {/* Mobile & Tablet (< lg): horizontal Latest Games strip using shared ProjectCard */}
       {latestGames.length > 0 && (
@@ -851,68 +933,32 @@ export function ShowcaseSection({
           aria-label="Browse showcase categories and filters"
           className="hidden lg:flex flex-col gap-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto pr-5 border-r border-[#E2E8F0] dark:border-white/[0.08]"
         >
-          {/* Marketplace search */}
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setVisibleCount(INITIAL_SHOWCASE_COUNT);
-              }}
-              placeholder="Search showcase..."
-              aria-label="Search showcase apps and games"
-              className="w-full h-9 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8] transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                }}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0A0F1D] dark:text-[#94A3B8] dark:hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Primary Type Categories */}
+          {/* Primary Type Filters (no "All work" row — clicking an active type returns to all) */}
           <div className="space-y-1.5">
             <h3 className="px-2.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
-              Browse
+              Categories
             </h3>
             <ul className="space-y-0.5">
-              {(['All', 'Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
+              {(['Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
                 const active = category === cat && !genreFilter && !collectionFilter;
                 const label =
-                  cat === 'All'
-                    ? 'All work'
-                    : cat === 'Game'
-                      ? 'Games'
-                      : cat === 'App'
-                        ? 'Apps'
-                        : 'Dashboards';
+                  cat === 'Game'
+                    ? 'Games'
+                    : cat === 'App'
+                      ? 'Apps'
+                      : 'Dashboards';
                 const Icon =
-                  cat === 'All'
-                    ? Layers
-                    : cat === 'Game'
-                      ? Gamepad2
-                      : cat === 'App'
-                        ? LayoutGrid
-                        : Monitor;
+                  cat === 'Game'
+                    ? Gamepad2
+                    : cat === 'App'
+                      ? LayoutGrid
+                      : Monitor;
                 return (
                   <li key={cat}>
                     <button
                       type="button"
                       onClick={() => {
-                        setCategory(cat);
+                        setCategory((prev) => (prev === cat && !genreFilter && !collectionFilter ? 'All' : cat));
                         setGenreFilter(null);
                         setCollectionFilter(null);
                         setVisibleCount(INITIAL_SHOWCASE_COUNT);
@@ -947,7 +993,7 @@ export function ShowcaseSection({
           {genreOptions.length > 0 && (
             <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0] dark:border-white/[0.08]">
               <h3 className="px-2.5 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
-                Categories
+                Genres
               </h3>
               <ul className="space-y-0.5">
                 {genreOptions.map((item) => {
@@ -1095,69 +1141,21 @@ export function ShowcaseSection({
         <div className="min-w-0">
           {/* Mobile & Tablet (< lg) category bar & collapsible filter drawer */}
           <div className="lg:hidden space-y-3 mb-4">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                  }}
-                  placeholder="Search showcase..."
-                  aria-label="Search showcase apps and games"
-                  className="w-full h-10 pl-9 pr-8 rounded-lg bg-[#F8FAFC] dark:bg-white/[0.05] border border-[#E2E8F0] dark:border-white/[0.12] text-[13px] text-[#0A0F1D] dark:text-white placeholder:text-[#64748B] dark:placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0284C7] dark:focus:border-[#38BDF8]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setVisibleCount(INITIAL_SHOWCASE_COUNT);
-                    }}
-                    aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#94A3B8]"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-expanded={mobileFiltersOpen}
-                onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg border text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  mobileFiltersOpen || genreFilter || collectionFilter
-                    ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
-                    : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Categories</span>
-              </button>
-            </div>
-
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              {(['All', 'Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
+              {(['Game', 'App', 'Dashboard'] as ShowcaseCategory[]).map((cat) => {
                 const active = category === cat && !genreFilter && !collectionFilter;
                 const label =
-                  cat === 'All'
-                    ? 'All work'
-                    : cat === 'Game'
-                      ? 'Games'
-                      : cat === 'App'
-                        ? 'Apps'
-                        : 'Dashboards';
+                  cat === 'Game'
+                    ? 'Games'
+                    : cat === 'App'
+                      ? 'Apps'
+                      : 'Dashboards';
                 return (
                   <button
                     key={`mob-cat-${cat}`}
                     type="button"
                     onClick={() => {
-                      setCategory(cat);
+                      setCategory((prev) => (prev === cat && !genreFilter && !collectionFilter ? 'All' : cat));
                       setGenreFilter(null);
                       setCollectionFilter(null);
                       setVisibleCount(INITIAL_SHOWCASE_COUNT);
@@ -1173,6 +1171,19 @@ export function ShowcaseSection({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                aria-expanded={mobileFiltersOpen}
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  mobileFiltersOpen || genreFilter || collectionFilter
+                    ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
+                    : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Filters</span>
+              </button>
             </div>
 
             {mobileFiltersOpen && (

@@ -62,6 +62,12 @@
           "description": "Discipline classification.",
           "enum": ["Game", "App", "Dashboard"]
         },
+        "genre": {
+          "type": "string",
+          "description": "Optional genre or category tag (e.g. Marvel, Indian Games, Action, Racing).",
+          "minLength": 1,
+          "maxLength": 40
+        },
         "summary": {
           "type": "string",
           "description": "Short one-sentence description of the project.",
@@ -370,6 +376,134 @@
         }
       },
       "required": ["updatedAt", "updatedBy"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "An SEO-friendly blog article managed by the verified site owner.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-friendly lowercase kebab-case article slug.",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Article headline rendered as H1.",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "excerpt": {
+          "type": "string",
+          "description": "Short summary shown on blog cards and homepage Latest Stories.",
+          "minLength": 10,
+          "maxLength": 300
+        },
+        "content": {
+          "type": "string",
+          "description": "Plain-text markdown article body rendered safely into React nodes.",
+          "minLength": 10,
+          "maxLength": 40000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Gaming",
+            "AI Games",
+            "Vibe Coding",
+            "AI Prompts",
+            "Tutorials",
+            "Trending Games",
+            "Indian Games",
+            "Creator Stories"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string" }
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "description": "Optional external HTTPS/HTTP cover image URL.",
+          "maxLength": 500
+        },
+        "coverImageData": {
+          "type": "string",
+          "description": "Optional compressed base64 cover image data URL.",
+          "maxLength": 200000,
+          "pattern": "^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$"
+        },
+        "coverImageAlt": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "scheduled"]
+        },
+        "publishedAt": {
+          "type": "string",
+          "description": "ISO publish timestamp string.",
+          "maxLength": 40
+        },
+        "scheduledFor": {
+          "type": "string",
+          "description": "Optional ISO schedule timestamp string for scheduled articles.",
+          "maxLength": 40
+        },
+        "readingTimeMinutes": {
+          "type": "integer",
+          "description": "Estimated reading time in minutes."
+        },
+        "seoTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "metaDescription": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "relatedGameIds": {
+          "type": "array",
+          "maxItems": 6,
+          "items": { "type": "string" }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "slug",
+        "title",
+        "excerpt",
+        "content",
+        "category",
+        "authorName",
+        "status",
+        "readingTimeMinutes",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
     }
   },
   "firestore": {
@@ -388,6 +522,10 @@
     "/catalogOverrides/{projectId}": {
       "schema": { "$ref": "#/entities/CatalogOverride" },
       "description": "Owner-only overrides for catalog entry details, galleries, visibility, and banner images."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "SEO blog articles. Public reads allowed only for published articles; owner has full CRUD."
     }
   }
 }

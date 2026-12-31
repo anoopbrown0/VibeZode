@@ -142,6 +142,7 @@ export function AdminImportTab({
         await onCreateEntry({
           title: data.item.title,
           category: data.item.category,
+          genre: data.item.genre?.trim() || undefined,
           summary: data.item.summary,
           prompt: data.item.prompt,
           promptWords: countPromptWords(data.item.prompt),
@@ -170,6 +171,7 @@ export function AdminImportTab({
       await onCreateEntry({
         title: singleItem.title,
         category: singleItem.category,
+        genre: singleItem.genre?.trim() || undefined,
         summary: singleItem.summary,
         prompt: singleItem.prompt,
         promptWords: countPromptWords(singleItem.prompt),
@@ -241,6 +243,7 @@ export function AdminImportTab({
         await onCreateEntry({
           title: item.title,
           category: item.category,
+          genre: item.genre?.trim() || undefined,
           summary: item.summary,
           prompt: item.prompt,
           promptWords: countPromptWords(item.prompt),

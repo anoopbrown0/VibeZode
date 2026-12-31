@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ShowcaseProject } from '../data/projects';
 import { applyRankedSlots } from '../lib/admin';
+import { getProjectPath } from '../lib/slug';
 import { getRankMeta, RankMedalBadge } from './RankMedal';
 import { SectionContainer } from './SectionLayout';
 
@@ -80,12 +81,18 @@ export function ProductOfTheMonth({
           const ringStyle =
             rankMeta?.ringClass ??
             DEFAULT_RING_STYLES[(idx - 3) % DEFAULT_RING_STYLES.length];
+          const href = getProjectPath(project);
+          const isLcpCandidate = rank === 1;
 
           return (
-            <button
+            <a
               key={project.id}
-              type="button"
-              onClick={() => onOpenProject(project)}
+              href={href}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onOpenProject(project);
+              }}
               className="group flex flex-col items-center text-center gap-1.5 sm:gap-3 shrink-0 w-[88px] sm:w-[136px] lg:w-[144px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] rounded-2xl py-1.5 px-1"
             >
               <span className="relative block">
@@ -96,9 +103,15 @@ export function ProductOfTheMonth({
                     {project.imageUrl && (
                       <img
                         src={project.imageUrl}
+                        srcSet={project.imageSrcSet}
+                        sizes={project.imageSrcSet ? '(max-width: 640px) 81px, 126px' : undefined}
                         alt={project.imageAlt ?? project.title}
+                        width={126}
+                        height={126}
                         referrerPolicy="no-referrer"
-                        loading="lazy"
+                        loading={isLcpCandidate ? 'eager' : 'lazy'}
+                        decoding={isLcpCandidate ? 'sync' : 'async'}
+                        fetchPriority={isLcpCandidate ? 'high' : 'auto'}
                         className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-108"
                       />
                     )}
@@ -120,7 +133,7 @@ export function ProductOfTheMonth({
                   {formatHandle(project.author)}
                 </span>
               </span>
-            </button>
+            </a>
           );
         })}
       </div>

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   EyeOff,
+  FileText,
   Gamepad2,
   ImagePlus,
   LayoutGrid,
@@ -52,7 +53,11 @@ import { AdminImportTab } from './AdminImportTab';
 import { MediaManager } from './MediaManager';
 import type { SubmitProjectPayload } from './SubmitPromptModal';
 
-type AdminTab = 'featured' | 'manage' | 'add' | 'import' | 'settings';
+const BlogAdminTab = lazy(() =>
+  import('./BlogAdminTab').then((m) => ({ default: m.BlogAdminTab }))
+);
+
+type AdminTab = 'featured' | 'manage' | 'add' | 'import' | 'blog' | 'settings';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -141,11 +146,20 @@ export function AdminPanelModal({
   // Add new entry state
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<ProjectCategory>('Game');
+  const [newGenre, setNewGenre] = useState('');
   const [newAuthor, setNewAuthor] = useState('');
   const [newWebsiteUrl, setNewWebsiteUrl] = useState('');
   const [newSummary, setNewSummary] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newMedia, setNewMedia] = useState<ProjectMediaItem[]>([]);
+
+  const genreSuggestions = useMemo(() => {
+    const set = new Set<string>(['Marvel', 'Indian Games', 'Action', 'Arcade', 'Racing', 'Shooter', 'Puzzle', 'Sports', 'Adventure', 'Fighting', 'Simulation', 'Parkour', 'Sandbox', 'Driving']);
+    for (const p of projects) {
+      if (p.genre?.trim()) set.add(p.genre.trim());
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [projects]);
   const [settingsDevice, setSettingsDevice] = useState<DeviceBreakpoint>('desktop');
   const [settingsDraft, setSettingsDraft] = useState<SiteDesignConfig>(() =>
     cloneConfig(designConfig ?? DEFAULT_DESIGN_CONFIG)
@@ -436,6 +450,7 @@ export function AdminPanelModal({
       await onCreateEntry({
         title,
         category: newCategory,
+        genre: newGenre.trim() || undefined,
         summary,
         prompt,
         promptWords,
@@ -445,6 +460,7 @@ export function AdminPanelModal({
         media: cleanedMedia.length > 0 ? cleanedMedia : undefined,
       });
       setNewTitle('');
+      setNewGenre('');
       setNewWebsiteUrl('');
       setNewSummary('');
       setNewPrompt('');
@@ -511,6 +527,7 @@ export function AdminPanelModal({
               { id: 'featured' as AdminTab, label: 'Rankings 1–5', icon: Sparkles },
               { id: 'manage' as AdminTab, label: 'Edit & Banners', icon: ImagePlus },
               { id: 'add' as AdminTab, label: 'Add Entry', icon: Plus },
+              { id: 'blog' as AdminTab, label: 'Blog', icon: FileText },
               { id: 'settings' as AdminTab, label: 'Settings', icon: Settings },
             ].map((item) => {
               const Icon = item.icon;
@@ -907,6 +924,7 @@ export function AdminPanelModal({
                       <input
                         type="text"
                         maxLength={40}
+                        list="admin-genre-options"
                         value={editGenre}
                         onChange={(e) => setEditGenre(e.target.value)}
                         className="w-full h-10 px-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] text-white focus:outline-none focus:border-[#38BDF8]"
@@ -1053,7 +1071,24 @@ export function AdminPanelModal({
                     className="w-full h-10 px-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
                   />
                 </label>
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-[12px] font-semibold text-[#CBD5E1]">Genre / category</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    list="admin-genre-options"
+                    value={newGenre}
+                    onChange={(e) => setNewGenre(e.target.value)}
+                    placeholder="e.g. Marvel, Indian Games, Action, Racing, Arcade"
+                    className="w-full h-10 px-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
+                  />
+                </label>
               </div>
+              <datalist id="admin-genre-options">
+                {genreSuggestions.map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
 
               <label className="block space-y-1">
                 <span className="text-[12px] font-semibold text-[#CBD5E1]">Summary</span>
@@ -1315,6 +1350,23 @@ export function AdminPanelModal({
               onSuccess={(msg) => flashSuccess(msg)}
               onError={(msg) => setErrorMessage(msg)}
             />
+          )}
+
+          {!isMobile && tab === 'blog' && user && (
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-[13px] text-[#94A3B8]">
+                  Loading blog editor...
+                </div>
+              }
+            >
+              <BlogAdminTab
+                user={user}
+                projects={projects}
+                onFlashSuccess={(msg) => flashSuccess(msg)}
+                onError={(msg) => setErrorMessage(msg)}
+              />
+            </Suspense>
           )}
         </div>
       </div>
