@@ -4,6 +4,7 @@ import marvelGamesRaw from './marvelGames.json';
 import promptshippedGamesRaw from './promptshippedGames.json';
 import vibegamerMultiplayerRaw from './vibegamerMultiplayer.json';
 import vibemodeAppsRaw from './vibemodeApps.json';
+import superheroTwitter3dGamesRaw from './superheroTwitter3dGames.json';
 import marvelSpiderSwingImg from '../assets/images/marvel_spider_swing_1798631905924.jpg';
 import marvelRepulsorFlightImg from '../assets/images/marvel_repulsor_flight_1798631905325.jpg';
 import marvelThunderBridgeImg from '../assets/images/marvel_thunder_bridge_1798631922296.jpg';
@@ -158,6 +159,24 @@ interface RawMarvelGame {
   websiteUrl?: string;
   description: string;
   prompt: string;
+}
+
+interface RawCurated3dGame {
+  slug: string;
+  title: string;
+  author: string;
+  genre: string;
+  collection: 'Superhero' | 'Twitter Pick';
+  model: string;
+  plays: number;
+  added: string;
+  featured: boolean;
+  multiplayer: boolean;
+  highGraphics: boolean;
+  websiteUrl: string;
+  description: string;
+  prompt: string;
+  tags: string[];
 }
 
 const MARVEL_BANNER_MAP: Record<string, string> = {
@@ -644,6 +663,69 @@ const MARVEL_GAMES: ShowcaseProject[] = (marvelGamesRaw as RawMarvelGame[]).map(
   };
 });
 
+const PROCEDURAL_VARIANTS: ProceduralVariant[] = [
+  'solar-arc',
+  'vector-chess',
+  'radar-field',
+  'monolith-grid',
+];
+
+const SUPERHERO_TWITTER_3D_GAMES: ShowcaseProject[] = (
+  superheroTwitter3dGamesRaw as RawCurated3dGame[]
+).map((game, idx) => {
+  const yearMatch = game.added.match(/^(\d{4})/);
+  const year = yearMatch ? Number(yearMatch[1]) : 2026;
+  const summary =
+    game.description.length > 140
+      ? `${game.description.slice(0, 137).trim()}...`
+      : game.description;
+
+  let host = 'web';
+  try {
+    host = new URL(game.websiteUrl).hostname.replace(/^www\./i, '');
+  } catch {
+    host = 'web';
+  }
+
+  const isSuperhero = game.collection === 'Superhero';
+  const categoryGenre = isSuperhero ? 'Superhero' : 'Twitter Picks';
+  const highlights = [
+    `${categoryGenre} · ${game.genre}`,
+    game.multiplayer
+      ? `Playable 3D multiplayer game on ${host}`
+      : `Playable 3D browser game on ${host}`,
+    'High-graphics 3D gameplay — instant play with no download',
+  ];
+
+  return {
+    id: `st3d-${game.slug}`,
+    index: String(idx + 1).padStart(2, '0'),
+    title: game.title,
+    category: 'Game',
+    genre: categoryGenre,
+    model: game.model || 'WebGL / Three.js',
+    plays: game.plays,
+    isNew: true,
+    summary,
+    description: game.description,
+    prompt: game.prompt,
+    promptWords: countPromptWords(game.prompt),
+    year,
+    released: formatAddedDate(game.added),
+    author: game.author,
+    highlights,
+    websiteUrl: game.websiteUrl,
+    proceduralVariant: PROCEDURAL_VARIANTS[idx % PROCEDURAL_VARIANTS.length],
+    imageAlt: `Procedural cover artwork for ${game.title}, a 3D ${game.genre.toLowerCase()} game by ${game.author}`,
+    featured: game.featured,
+    span: 'normal',
+    source: 'curated',
+    multiplayer: game.multiplayer,
+    highGraphics: game.highGraphics,
+    tags: game.tags,
+  };
+});
+
 const RAW_INITIAL_PROJECTS: ShowcaseProject[] = [
   ...MARVEL_GAMES,
   ...INDIAN_GAMES,
@@ -652,6 +734,7 @@ const RAW_INITIAL_PROJECTS: ShowcaseProject[] = [
   ...IMPORTED_GAMES,
   ...CURATED_EXTRAS,
   ...PROMPTSHIPPED_GAMES,
+  ...SUPERHERO_TWITTER_3D_GAMES,
 ];
 
 const seenUrls = new Set<string>();
