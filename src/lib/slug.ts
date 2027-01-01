@@ -77,7 +77,7 @@ export function isSafeHref(raw: string | undefined | null): boolean {
 }
 
 export interface ParsedRoute {
-  kind: 'home' | 'showcase' | 'leaderboard' | 'blog' | 'blogPost' | 'game' | 'app' | 'prompt' | 'category';
+  kind: 'home' | 'showcase' | 'leaderboard' | 'blog' | 'blogPost' | 'extractor' | 'game' | 'app' | 'prompt' | 'category';
   slug?: string;
 }
 
@@ -87,6 +87,7 @@ export function parseAppRoute(pathname: string): ParsedRoute {
   if (clean === '/showcase') return { kind: 'showcase' };
   if (clean === '/leaderboard') return { kind: 'leaderboard' };
   if (clean === '/blog') return { kind: 'blog' };
+  if (clean === '/extractor') return { kind: 'extractor' };
 
   const blogMatch = clean.match(/^\/blog\/([^/]+)$/i);
   if (blogMatch) return { kind: 'blogPost', slug: decodeURIComponent(blogMatch[1]).toLowerCase() };

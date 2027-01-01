@@ -285,12 +285,17 @@ export function BlogHomeSection({
                 : 'flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4 md:overflow-visible md:pb-0'
             }
           >
-            {stories.map((post) => {
-              const href = getBlogPostPath(post.slug);
-              const imgSrc =
-                post.coverImage && !brokenImages[post.id]
-                  ? post.coverImage
-                  : pickFallbackBlogCoverImage(post);
+            {(() => {
+              const usedCovers = new Set<string>();
+              return stories.map((post) => {
+                const href = getBlogPostPath(post.slug);
+                const candidate =
+                  post.coverImage && !brokenImages[post.id] ? post.coverImage : '';
+                const imgSrc =
+                  candidate && !usedCovers.has(candidate)
+                    ? candidate
+                    : pickFallbackBlogCoverImage(post, usedCovers);
+                usedCovers.add(imgSrc);
               return (
                 <article
                   key={post.id}
@@ -346,7 +351,8 @@ export function BlogHomeSection({
                   </a>
                 </article>
               );
-            })}
+            });
+            })()}
           </div>
         )}
       </div>

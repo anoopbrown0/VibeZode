@@ -1,10 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowUpRight,
-  Gamepad2,
-  Layers,
-  LayoutGrid,
-} from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ShowcaseProject } from '../data/projects';
 import { applyRankedSlots, type RankingSlot } from '../lib/admin';
@@ -61,7 +55,6 @@ export function FeaturedRankedSection({
   onToggleLike,
   onOpenProject,
   onUpdateImage,
-  onViewAll,
   getAdminRank,
   onAdminSetRank,
   onAdminEdit,
@@ -125,13 +118,6 @@ export function FeaturedRankedSection({
 
   if (items.length === 0) return null;
 
-  const tabs: Array<{ id: FeaturedTab; label: string; icon?: typeof Gamepad2 }> = [
-    { id: 'all', label: 'All' },
-    { id: 'games', label: 'Games', icon: Gamepad2 },
-    { id: 'apps', label: 'Apps', icon: Layers },
-    { id: 'websites', label: 'Websites', icon: LayoutGrid },
-  ];
-
   return (
     <SectionContainer
       id="featured"
@@ -144,51 +130,13 @@ export function FeaturedRankedSection({
       }}
       className="scroll-mt-16 py-4 md:pt-3 md:pb-6 lg:py-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 mb-3 md:mb-4">
+      <div className="mb-3 md:mb-4">
         <h2
           id="featured-heading"
           className="font-display text-[21px] sm:text-[26px] font-extrabold tracking-[-0.03em] text-[#0A0F1D] dark:text-white"
         >
-          Featured &amp; Trending
+          Featured Games
         </h2>
-
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <div role="tablist" aria-label="Filter featured builds" className="flex items-center gap-2">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setMobileExpanded(false);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
-                    isActive
-                      ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-[#090D16] dark:border-white'
-                      : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15 hover:border-[#94A3B8] dark:hover:border-white/35 hover:text-[#0A0F1D] dark:hover:text-white'
-                  }`}
-                >
-                  {Icon && <Icon className="w-3.5 h-3.5" />}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onViewAll}
-            className="inline-flex items-center gap-1 pl-2.5 text-[13.5px] font-semibold text-[#0A0F1D] dark:text-white hover:text-[#1D4ED8] dark:hover:text-[#69C8FF] transition-colors whitespace-nowrap shrink-0"
-          >
-            <span>View all</span>
-            <ArrowUpRight className="w-4 h-4" />
-          </button>
-        </div>
       </div>
 
       <ProjectCardGrid

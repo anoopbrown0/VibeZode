@@ -569,7 +569,7 @@ export function Leaderboard({
                       <div className="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-2 text-white">
                         <div className="min-w-0">
                           <h2
-                            className={`font-display font-extrabold tracking-[-0.025em] truncate text-white ${
+                            className={`font-display font-extrabold tracking-[-0.025em] leading-tight break-words text-white ${
                               isChamp ? 'text-[20px] sm:text-[21px]' : 'text-[17.5px]'
                             }`}
                           >
@@ -676,8 +676,8 @@ export function Leaderboard({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <h3 className="text-[13px] sm:text-[14px] font-bold transition-colors truncate text-white group-hover:text-[#7DD3FC]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <h3 className="text-[13px] sm:text-[14px] font-bold leading-snug break-words transition-colors text-white group-hover:text-[#7DD3FC]">
                         {game.title}
                       </h3>
                       {is3D && (

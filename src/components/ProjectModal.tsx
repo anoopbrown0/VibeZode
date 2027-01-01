@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
 import {
   Bookmark,
   Check,
@@ -98,15 +98,51 @@ export function ProjectModal({
   const [linkCopied, setLinkCopied] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const [isDismissing, setIsDismissing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const swipeRef = useRef<{
+    active: boolean;
+    locked: 'none' | 'horizontal' | 'vertical';
+    startX: number;
+    startY: number;
+    startTime: number;
+    lastX: number;
+  }>({
+    active: false,
+    locked: 'none',
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    lastX: 0,
+  });
 
   useEffect(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     setMode(project?.demoKey ? 'interactive' : 'preview');
     setPromptTab('enhanced');
     setCopied(false);
     setLinkCopied(false);
     setImageError('');
+    setSwipeOffsetX(0);
+    setIsSwiping(false);
+    setIsDismissing(false);
+    swipeRef.current.active = false;
+    swipeRef.current.locked = 'none';
   }, [project?.id, project?.demoKey]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!project) return;
@@ -281,6 +317,110 @@ export function ProjectModal({
     }
   };
 
+  const shouldIgnoreSwipeTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof Element)) return false;
+    if (target.closest('input, textarea, select, iframe, canvas, video, [data-swipe-ignore="true"]')) {
+      return true;
+    }
+    let node: Element | null = target;
+    while (node && node !== document.body) {
+      const style = window.getComputedStyle(node);
+      if (
+        (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+        node.scrollWidth > node.clientWidth + 4
+      ) {
+        return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  };
+
+  const handleModalTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    if (typeof window === 'undefined' || window.innerWidth >= 768) return;
+    if (e.touches.length !== 1 || isDismissing) return;
+    if (shouldIgnoreSwipeTarget(e.target)) return;
+    const touch = e.touches[0];
+    swipeRef.current = {
+      active: true,
+      locked: 'none',
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      lastX: touch.clientX,
+    };
+  };
+
+  const handleModalTouchMove = (e: TouchEvent<HTMLDivElement>) => {
+    const state = swipeRef.current;
+    if (!state.active || e.touches.length !== 1 || isDismissing) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+    state.lastX = touch.clientX;
+
+    if (state.locked === 'none') {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+        state.locked = 'horizontal';
+        setIsSwiping(true);
+      } else {
+        state.locked = 'vertical';
+        return;
+      }
+    }
+
+    if (state.locked === 'horizontal') {
+      setSwipeOffsetX(dx);
+    }
+  };
+
+  const handleModalTouchEnd = () => {
+    const state = swipeRef.current;
+    if (!state.active) return;
+    const dx = state.lastX - state.startX;
+    const elapsed = Math.max(1, Date.now() - state.startTime);
+    const wasHorizontal = state.locked === 'horizontal';
+
+    state.active = false;
+    state.locked = 'none';
+    setIsSwiping(false);
+
+    if (!wasHorizontal) return;
+
+    const shouldClose = Math.abs(dx) >= 85 || (Math.abs(dx) >= 48 && elapsed < 260);
+    if (shouldClose) {
+      const direction = dx >= 0 ? 1 : -1;
+      setIsDismissing(true);
+      setSwipeOffsetX(direction * Math.max(window.innerWidth, 380));
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        onClose();
+      }, 170);
+    } else {
+      setSwipeOffsetX(0);
+    }
+  };
+
+  const modalSwipeOpacity = isDismissing
+    ? 0
+    : Math.abs(swipeOffsetX) > 0
+      ? Math.max(0.4, 1 - Math.abs(swipeOffsetX) / 420)
+      : 1;
+
+  const modalSwipeStyle: CSSProperties | undefined =
+    isSwiping || isDismissing || swipeOffsetX !== 0
+      ? {
+          transform: `translate3d(${swipeOffsetX}px, 0, 0) rotate(${(swipeOffsetX * 0.015).toFixed(2)}deg)`,
+          opacity: modalSwipeOpacity,
+          transition: isSwiping
+            ? 'none'
+            : isDismissing
+              ? 'transform 170ms ease-out, opacity 170ms ease-out'
+              : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out',
+        }
+      : undefined;
+
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-10 backdrop-blur-md ${
@@ -294,7 +434,14 @@ export function ProjectModal({
       onClick={onClose}
     >
       <div
-        className={`relative w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border animate-modal-enter ${
+        style={modalSwipeStyle}
+        onTouchStart={handleModalTouchStart}
+        onTouchMove={handleModalTouchMove}
+        onTouchEnd={handleModalTouchEnd}
+        onTouchCancel={handleModalTouchEnd}
+        className={`relative w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border ${
+          swipeOffsetX === 0 && !isDismissing ? 'animate-modal-enter' : ''
+        } ${
           isGame
             ? 'dark bg-[linear-gradient(145deg,#0D1E42_0%,#091229_42%,#100E2A_72%,#050814_100%)] border-white/[0.15] text-white shadow-[0_38px_100px_-20px_rgba(0,0,0,0.94),0_0_84px_-24px_rgba(56,189,248,0.26)]'
             : 'bg-white dark:bg-[#111115] border-[#E4E4E7] dark:border-white/[0.12] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.88)]'

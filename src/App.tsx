@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Layers,
-  Link2,
   LogIn,
   Mail,
   Moon,
@@ -19,6 +18,7 @@ import {
   Trash2,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   INITIAL_PROJECTS,
@@ -31,6 +31,7 @@ import {
   fetchPublicSubmissions,
   fetchUserBookmarks,
   mapSubmissionToProject,
+  purgeRemovedAutoImports,
   removeSubmission,
   saveUserBookmark,
   updateSubmissionCoverImage,
@@ -87,7 +88,6 @@ import {
 import { useAuth } from './context/AuthContext';
 import { BrandLogo } from './components/BrandLogo';
 import { BottomDock } from './components/BottomDock';
-import { MarvelIcon } from './components/MarvelIcon';
 import {
   ProjectCardGrid,
   SECTION_CONTAINER_CLASS,
@@ -96,6 +96,11 @@ import {
 } from './components/SectionLayout';
 import { AiToolsHeader, FEATURED_AI_TOOLS, ToolEmblem } from './components/AiToolsHeader';
 import { ProductOfTheMonth } from './components/ProductOfTheMonth';
+import {
+  TrendingCategorySection,
+  matchesTrendingCategory,
+  type TrendingCategoryKey,
+} from './components/TrendingCategorySection';
 import { FeaturedRankedSection } from './components/FeaturedRankedSection';
 import { TiltShowcaseCard } from './components/TiltShowcaseCard';
 import type { SubmitProjectPayload } from './components/SubmitPromptModal';
@@ -117,6 +122,12 @@ const CustomizeEditorPanel = lazy(() =>
 );
 const SubmitPromptModal = lazy(() =>
   import('./components/SubmitPromptModal').then((m) => ({ default: m.SubmitPromptModal }))
+);
+const BannerEditModal = lazy(() =>
+  import('./components/BannerEditModal').then((m) => ({ default: m.BannerEditModal }))
+);
+const ExtractorPage = lazy(() =>
+  import('./components/ExtractorPage').then((m) => ({ default: m.ExtractorPage }))
 );
 const BlogHomeSection = lazy(() =>
   import('./components/BlogHomeSection').then((m) => ({ default: m.BlogHomeSection }))
@@ -188,20 +199,22 @@ export default function App() {
     }
   });
 
-  const [activeView, setActiveView] = useState<'discover' | 'showcase' | 'leaderboard' | 'blog' | 'blogPost'>('discover');
+  const [activeView, setActiveView] = useState<'discover' | 'showcase' | 'leaderboard' | 'blog' | 'blogPost' | 'extractor'>('discover');
   const [activeBlogSlug, setActiveBlogSlug] = useState<string>('');
   const [filter, setFilter] = useState<FilterMode>('Game');
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [activeTrendingCategory, setActiveTrendingCategory] = useState<TrendingCategoryKey | null>(null);
   const [appSubFilter, setAppSubFilter] = useState<'all' | 'website' | 'dashboard'>('all');
   const [sortMode, setSortMode] = useState<SortMode>('curated');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(25);
+  const [visibleCount, setVisibleCount] = useState(40);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<'featured' | 'manage' | 'add' | 'import'>('featured');
   const [adminEditId, setAdminEditId] = useState<string | null>(null);
+  const [bannerEditProject, setBannerEditProject] = useState<ShowcaseProject | null>(null);
   const [catalogOverrides, setCatalogOverrides] = useState<Record<string, CatalogOverrideDoc>>({});
   const [featuredPlacements, setFeaturedPlacements] = useState<FeaturedPlacements>({
     ...EMPTY_FEATURED_PLACEMENTS,
@@ -262,7 +275,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setVisibleCount(25);
+    setVisibleCount(40);
   }, [filter, selectedGenre, appSubFilter, selectedToolId, sortMode, searchQuery]);
 
   useEffect(() => {
@@ -350,6 +363,11 @@ export default function App() {
   }, [authReady, user]);
 
   useEffect(() => {
+    if (!authReady || !isSiteOwner || !user) return;
+    void purgeRemovedAutoImports();
+  }, [authReady, isSiteOwner, user]);
+
+  useEffect(() => {
     let active = true;
     const loadOwnerConfig = async () => {
       const [overridesMap, placements, pubDesign] = await Promise.all([
@@ -395,12 +413,12 @@ export default function App() {
     };
   }, [authReady, isSiteOwner, user]);
 
-  // Ensure Customize mode automatically exits if owner signs out or enters mobile view
+  // Ensure Customize mode automatically exits if owner signs out
   useEffect(() => {
-    if ((!isSiteOwner || viewportBreakpoint === 'mobile') && customizeMode) {
+    if (!isSiteOwner && customizeMode) {
       setCustomizeMode(false);
     }
-  }, [isSiteOwner, viewportBreakpoint, customizeMode]);
+  }, [isSiteOwner, customizeMode]);
 
   const activeDesign = isSiteOwner && customizeMode ? draftDesign : publishedDesign;
   const activeBreakpoint: DeviceBreakpoint =
@@ -514,7 +532,14 @@ export default function App() {
 
   const getCanonicalGenre = (p: ShowcaseProject): string | undefined => {
     if (p.category === 'Game') {
-      if (p.genre === 'Marvel' || p.tags?.includes('Marvel')) return 'Marvel';
+      if (
+        p.genre === 'Superhero' ||
+        p.genre === 'Marvel' ||
+        p.tags?.includes('Superhero') ||
+        p.tags?.includes('Marvel')
+      ) {
+        return 'Superhero';
+      }
       if (p.genre === 'Indian Games' || p.tags?.includes('Indian Games')) return 'Indian Games';
     }
     return p.genre;
@@ -526,7 +551,7 @@ export default function App() {
   const marvelGames = useMemo(
     () =>
       allProjects.filter(
-        (p) => p.category === 'Game' && getCanonicalGenre(p) === 'Marvel' && isPlayableGame(p)
+        (p) => p.category === 'Game' && getCanonicalGenre(p) === 'Superhero' && isPlayableGame(p)
       ),
     [allProjects]
   );
@@ -551,13 +576,13 @@ export default function App() {
         }
       }
     }
-    if (!isAppsView && counts.has('Marvel')) {
-      counts.set('Marvel', marvelGames.length);
+    if (!isAppsView && counts.has('Superhero')) {
+      counts.set('Superhero', marvelGames.length);
     }
     return [...counts.entries()].sort((a, b) => {
       if (!isAppsView) {
-        if (a[0] === 'Marvel') return -1;
-        if (b[0] === 'Marvel') return 1;
+        if (a[0] === 'Superhero') return -1;
+        if (b[0] === 'Superhero') return 1;
         if (a[0] === 'Indian Games') return -1;
         if (b[0] === 'Indian Games') return 1;
       }
@@ -565,12 +590,7 @@ export default function App() {
     });
   }, [allProjects, filter, marvelGames.length]);
 
-  const showMarvelShelf =
-    marvelGames.length > 0 &&
-    !searchQuery.trim() &&
-    !selectedToolId &&
-    selectedGenre === 'All' &&
-    (filter === 'All' || filter === 'Game');
+  const showMarvelShelf = false;
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -596,6 +616,13 @@ export default function App() {
         return false;
       }
       if (
+        activeTrendingCategory &&
+        (filter === 'Game' || filter === 'All')
+      ) {
+        if (!matchesTrendingCategory(project, activeTrendingCategory)) {
+          return false;
+        }
+      } else if (
         selectedGenre !== 'All' &&
         (filter === 'Game' || filter === 'All')
       ) {
@@ -641,7 +668,7 @@ export default function App() {
       sorted = list;
     }
     return sorted;
-  }, [curatedProjects, filter, selectedGenre, appSubFilter, selectedToolId, savedIds, searchQuery, sortMode, showMarvelShelf, marvelGameIds]);
+  }, [curatedProjects, filter, selectedGenre, activeTrendingCategory, appSubFilter, selectedToolId, savedIds, searchQuery, sortMode, showMarvelShelf, marvelGameIds]);
 
   const activeProject = useMemo(
     () => curatedProjects.find((p) => p.id === activeProjectId) ?? allProjects.find((p) => p.id === activeProjectId) ?? null,
@@ -679,6 +706,11 @@ export default function App() {
     if (route.kind === 'blogPost' && route.slug) {
       setActiveBlogSlug(route.slug);
       setActiveView('blogPost');
+      handledShareLinkRef.current = true;
+      return;
+    }
+    if (route.kind === 'extractor') {
+      setActiveView('extractor');
       handledShareLinkRef.current = true;
       return;
     }
@@ -813,6 +845,11 @@ export default function App() {
         setActiveView('blogPost');
         return;
       }
+      if (route.kind === 'extractor') {
+        setActiveProjectId(null);
+        setActiveView('extractor');
+        return;
+      }
       if (route.kind === 'category' && route.slug) {
         setActiveProjectId(null);
         const matchedGenre = availableGenres.find(([g]) => slugify(g) === route.slug)?.[0];
@@ -923,6 +960,7 @@ export default function App() {
       isNew: true,
     };
     setCommunityProjects((prev) => [stampedProject, ...prev]);
+    return stampedProject;
   };
 
   const handleUpdateProjectImage = async (id: string, dataUrl: string | null) => {
@@ -1221,6 +1259,7 @@ export default function App() {
   const showSplitHome =
     filter === 'All' &&
     selectedGenre === 'All' &&
+    !activeTrendingCategory &&
     !selectedToolId &&
     sortMode === 'curated' &&
     !searchQuery.trim() &&
@@ -1242,7 +1281,7 @@ export default function App() {
     ? filteredProjects.filter((p) => p.category === 'Game').slice(0, effectiveLatestLimit)
     : filteredProjects.slice(0, effectiveLatestLimit);
   const remainingLatestCount = Math.max(0, latestTotalCount - latestUploads.length);
-  const canCollapseLatest = isAppsOrGames && visibleCount > 25 && latestTotalCount > 25;
+  const canCollapseLatest = isAppsOrGames && visibleCount > 40 && latestTotalCount > 40;
   const moreBuildsAll = showSplitHome
     ? filteredProjects.filter((p) => p.category !== 'Game')
     : [];
@@ -1260,6 +1299,7 @@ export default function App() {
     if (nextFilter !== 'Game' && nextFilter !== 'All') {
       setSelectedGenre('All');
     }
+    setActiveTrendingCategory(null);
     if (typeof window !== 'undefined' && window.location.pathname !== '/') {
       window.history.pushState({}, '', '/');
     }
@@ -1307,6 +1347,53 @@ export default function App() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleOpenExtractor = () => {
+    if (!isSiteOwner) return;
+    setActiveProjectId(null);
+    setCustomizeMode(false);
+    setActiveView('extractor');
+    if (typeof window !== 'undefined' && window.location.pathname !== '/extractor') {
+      window.history.pushState({}, '', '/extractor');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  useEffect(() => {
+    if (authReady && !isSiteOwner && activeView === 'extractor') {
+      setActiveView('discover');
+      if (typeof window !== 'undefined' && window.location.pathname === '/extractor') {
+        window.history.replaceState({}, '', '/');
+      }
+    }
+  }, [authReady, isSiteOwner, activeView]);
+
+  if (activeView === 'extractor' && isSiteOwner && user) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#06070A]" />}>
+        <ExtractorPage
+          user={user}
+          existingProjects={allProjects}
+          onBack={() => handleSelectNav('All', 'top')}
+          onSelectCategory={(category) => {
+            setActiveView('discover');
+            setFilter('Game');
+            setSelectedGenre('All');
+            setSelectedToolId(null);
+            setSearchQuery('');
+            setActiveTrendingCategory(category);
+            if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+              window.history.pushState({}, '', '/');
+            }
+            window.setTimeout(() => {
+              document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 60);
+          }}
+          onSilentAdd={handleCreateSubmission}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <div
@@ -1384,6 +1471,23 @@ export default function App() {
             >
               Blog
             </a>
+            {isSiteOwner && (
+              <a
+                href="/extractor"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleOpenExtractor();
+                }}
+                className={`whitespace-nowrap transition-colors ${
+                  activeView === 'extractor'
+                    ? 'text-white font-semibold'
+                    : 'text-white/75 hover:text-white font-medium'
+                }`}
+              >
+                Fetch
+              </a>
+            )}
           </nav>
 
           {/* Right: Theme toggle + Submit prompt + Avatar */}
@@ -1405,45 +1509,32 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSubmitOpen(true)}
-              className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-[#F1F5F9] text-[#090D16] text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 shadow-sm"
+              className="md:hidden inline-flex items-center justify-center gap-1.5 px-3 h-8 rounded-full bg-white hover:bg-[#F1F5F9] active:scale-95 text-[#090D16] text-[11.5px] font-bold tracking-[-0.01em] border border-white/85 shadow-[0_6px_18px_-6px_rgba(0,0,0,0.45)] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/75"
             >
-              <Plus className="w-3 h-3" strokeWidth={2.5} />
+              <Plus className="w-3.5 h-3.5 text-[#090D16] shrink-0" strokeWidth={2.75} />
               <span>Submit</span>
             </button>
 
             {isSiteOwner && (
-              <>
-                {/* Mobile admin: simplified link/website upload only */}
-                <button
-                  type="button"
-                  onClick={() => openOwnerPanel('import')}
-                  aria-label="Add game or website URL"
-                  title="Add game or website URL"
-                  className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#38BDF8]/20 hover:bg-[#38BDF8]/30 text-[#BAE6FD] ring-1 ring-[#7DD3FC]/40 transition-colors shrink-0"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                </button>
-                {/* Tablet & desktop admin: full customization toolbar */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDesignStatus('');
-                    setDesignError('');
-                    setCustomizeDevice(viewportBreakpoint);
-                    setCustomizeMode((prev) => !prev);
-                  }}
-                  aria-label="Customize Website"
-                  title="Customize Website"
-                  className={`hidden md:inline-flex items-center justify-center h-9 px-3 gap-1.5 rounded-full text-[12px] font-semibold ring-1 transition-colors shrink-0 ${
-                    customizeMode
-                      ? 'bg-[#38BDF8] text-[#040B1A] ring-[#BAE6FD]'
-                      : 'bg-white/12 hover:bg-white/22 text-white ring-white/25'
-                  }`}
-                >
-                  <Paintbrush className="w-3.5 h-3.5" />
-                  <span>Customize</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setDesignStatus('');
+                  setDesignError('');
+                  setCustomizeDevice(viewportBreakpoint);
+                  setCustomizeMode((prev) => !prev);
+                }}
+                aria-label="Customize"
+                title="Customize layout & iPhone bar"
+                className={`inline-flex items-center justify-center h-8 w-8 md:w-auto md:h-9 md:px-3 gap-1.5 rounded-full text-[12px] font-semibold ring-1 transition-colors shrink-0 cursor-pointer ${
+                  customizeMode
+                    ? 'bg-[#38BDF8] text-[#040B1A] ring-[#BAE6FD]'
+                    : 'bg-white/12 hover:bg-white/22 text-white ring-white/25'
+                }`}
+              >
+                <Paintbrush className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">Customize</span>
+              </button>
             )}
 
             {authReady ? (
@@ -1590,7 +1681,7 @@ export default function App() {
               onUpdateImage={handleUpdateProjectImage}
               getAdminRank={isSiteOwner ? getAdminRank : undefined}
               onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-              onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+              onAdminEdit={isSiteOwner ? (p) => setBannerEditProject(p) : undefined}
               onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
             />
           </Suspense>
@@ -1615,7 +1706,7 @@ export default function App() {
               onUpdateImage={handleUpdateProjectImage}
               getAdminRank={isSiteOwner ? getAdminRank : undefined}
               onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-              onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+              onAdminEdit={isSiteOwner ? (p) => setBannerEditProject(p) : undefined}
               onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
             />
           </Suspense>
@@ -1702,45 +1793,67 @@ export default function App() {
 
             {!searchQuery.trim() && !selectedToolId && (
               <>
-                <ProductOfTheMonth
-                  projects={curatedProjects}
-                  featuredIds={filter === 'App' ? appFeaturedIds : gameFeaturedIds}
-                  sectionMode={filter === 'App' ? 'App' : 'Game'}
-                  maxWidthPx={hasCustomLayout ? activeLayout.maxWidth : undefined}
-                  paddingXPx={hasCustomLayout ? activeLayout.paddingX : undefined}
-                  onOpenProject={(project) => setActiveProjectId(project.id)}
-                />
+                {isAppsView ? (
+                  <ProductOfTheMonth
+                    projects={curatedProjects}
+                    featuredIds={appFeaturedIds}
+                    sectionMode="App"
+                    maxWidthPx={hasCustomLayout ? activeLayout.maxWidth : undefined}
+                    paddingXPx={hasCustomLayout ? activeLayout.paddingX : undefined}
+                    onOpenProject={(project) => setActiveProjectId(project.id)}
+                  />
+                ) : (
+                  <TrendingCategorySection
+                    projects={curatedProjects}
+                    activeCategory={activeTrendingCategory}
+                    maxWidthPx={hasCustomLayout ? activeLayout.maxWidth : undefined}
+                    paddingXPx={hasCustomLayout ? activeLayout.paddingX : undefined}
+                    onSelectCategory={(category) => {
+                      if (!category) {
+                        setActiveTrendingCategory(null);
+                        return;
+                      }
+                      setActiveView('discover');
+                      setFilter('Game');
+                      setSelectedGenre('All');
+                      setSelectedToolId(null);
+                      setSearchQuery('');
+                      setActiveTrendingCategory(category);
+                      window.setTimeout(() => {
+                        document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 40);
+                    }}
+                  />
+                )}
                 {!isAppsView && (
-                  <div className="hidden sm:block">
-                    <FeaturedRankedSection
-                      projects={curatedProjects}
-                      featuredIds={featuredIds}
-                      gameFeaturedIds={gameFeaturedIds}
-                      appFeaturedIds={appFeaturedIds}
-                      sectionMode="Game"
-                      savedIds={savedIds}
-                      likedIds={likedIds}
-                      currentUserUid={user?.uid}
-                      isSiteOwner={isSiteOwner}
-                      cardScale={activeLayout.cardScale}
-                      cardLayout={activeDesign.cards.layout}
-                      cardDarkOverlay={activeDesign.cards.darkOverlay}
-                      maxWidthPx={hasCustomLayout ? activeLayout.maxWidth : undefined}
-                      paddingXPx={hasCustomLayout ? activeLayout.paddingX : undefined}
-                      gridStyle={gridStyleOverride}
-                      onToggleSave={toggleSave}
-                      onToggleLike={toggleLike}
-                      onOpenProject={(project) => setActiveProjectId(project.id)}
-                      onUpdateImage={handleUpdateProjectImage}
-                      onViewAll={() => {
-                        document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      getAdminRank={isSiteOwner ? getAdminRank : undefined}
-                      onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-                      onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
-                      onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
-                    />
-                  </div>
+                  <FeaturedRankedSection
+                    projects={curatedProjects}
+                    featuredIds={featuredIds}
+                    gameFeaturedIds={gameFeaturedIds}
+                    appFeaturedIds={appFeaturedIds}
+                    sectionMode="Game"
+                    savedIds={savedIds}
+                    likedIds={likedIds}
+                    currentUserUid={user?.uid}
+                    isSiteOwner={isSiteOwner}
+                    cardScale={activeLayout.cardScale}
+                    cardLayout={activeDesign.cards.layout}
+                    cardDarkOverlay={activeDesign.cards.darkOverlay}
+                    maxWidthPx={hasCustomLayout ? activeLayout.maxWidth : undefined}
+                    paddingXPx={hasCustomLayout ? activeLayout.paddingX : undefined}
+                    gridStyle={gridStyleOverride}
+                    onToggleSave={toggleSave}
+                    onToggleLike={toggleLike}
+                    onOpenProject={(project) => setActiveProjectId(project.id)}
+                    onUpdateImage={handleUpdateProjectImage}
+                    onViewAll={() => {
+                      document.getElementById('wall')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    getAdminRank={isSiteOwner ? getAdminRank : undefined}
+                    onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
+                    onAdminEdit={isSiteOwner ? (p) => setBannerEditProject(p) : undefined}
+                    onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
+                  />
                 )}
               </>
             )}
@@ -1762,7 +1875,7 @@ export default function App() {
             >
               {!(isSiteOwner && customizeMode) && !searchQuery.trim() && (
                 <>
-                  {isAppsView ? (
+                  {isAppsView && (
                     <div
                       role="tablist"
                       aria-label="Filter apps by type"
@@ -1805,121 +1918,19 @@ export default function App() {
                         );
                       })}
                     </div>
-                  ) : (
-                    (filter === 'Game' || selectedGenre !== 'All') &&
-                    availableGenres.length > 0 && (
-                      <div
-                        aria-label="Filter games by genre"
-                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth"
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            setSelectedGenre('All');
-                            centerClickedTab(e.currentTarget);
-                          }}
-                          className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
-                            selectedGenre === 'All'
-                              ? 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
-                              : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
-                          }`}
-                        >
-                          All genres
-                        </button>
-                        {availableGenres.map(([genre, count]) => {
-                          const active = selectedGenre === genre;
-                          const isMarvel = genre === 'Marvel';
-                          return (
-                            <button
-                              key={genre}
-                              type="button"
-                              onClick={(e) => {
-                                setSelectedGenre(genre);
-                                centerClickedTab(e.currentTarget);
-                              }}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                                active
-                                  ? isMarvel
-                                    ? 'bg-[#ED1D24] text-white border-[#ED1D24] shadow-[0_6px_18px_-6px_rgba(237,29,36,0.65)]'
-                                    : 'bg-[#090D16] dark:bg-white text-white dark:text-[#090D16] border-transparent'
-                                  : isMarvel
-                                    ? 'bg-[#FFF5F5] dark:bg-[#220B0D] text-[#B91C1C] dark:text-[#FCA5A5] border-[#ED1D24]/30 hover:border-[#ED1D24]/70'
-                                    : 'bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-white/15 hover:border-[#090D16]/40 dark:hover:border-white/35'
-                              }`}
-                            >
-                              {isMarvel && (
-                                <MarvelIcon className="w-[18px] h-[12px] shrink-0 rounded-[2px]" />
-                              )}
-                              <span>{genre}</span>
-                              <span className={active ? 'opacity-80' : isMarvel ? 'opacity-70' : 'text-[#64748B] dark:text-[#94A3B8]'}>
-                                {count}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )
                   )}
                 </>
               )}
-
-              {/* Dedicated Marvel Games showcase row inside Home & Games views */}
-              {showMarvelShelf && (
-                  <div id="marvel-games" className="mb-7 sm:mb-9 scroll-mt-20">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4 mb-3 sm:mb-4">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <MarvelIcon className="w-8 h-[22px] sm:w-9 sm:h-6 shrink-0 rounded-[4px] shadow-[0_6px_16px_-6px_rgba(237,29,36,0.75)]" />
-                        <h2 className={SECTION_HEADING_CLASS}>Marvel Games</h2>
-                      </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
-                        <span className="text-[12px] sm:text-[12.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                          {marvelGames.length} builds · Full prompts
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFilter('Game');
-                            setSelectedGenre('Marvel');
-                            document.getElementById('latest')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }}
-                          className="inline-flex items-center gap-1 text-[12.5px] sm:text-[13px] font-semibold text-[#DC2626] dark:text-[#F87171] hover:underline whitespace-nowrap"
-                        >
-                          <span>View all {marvelGames.length}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <ProjectCardGrid
-                      projects={marvelGames}
-                      keyPrefix="marvel-shelf"
-                      savedIds={savedIds}
-                      likedIds={likedIds}
-                      currentUserUid={user?.uid}
-                      isSiteOwner={isSiteOwner}
-                      cardScale={activeLayout.cardScale}
-                      cardLayout={activeDesign.cards.layout}
-                      cardDarkOverlay={activeDesign.cards.darkOverlay}
-                      gridStyle={gridStyleOverride}
-                      onToggleSave={toggleSave}
-                      onToggleLike={toggleLike}
-                      onOpen={(p) => setActiveProjectId(p.id)}
-                      onUpdateImage={handleUpdateProjectImage}
-                      getAdminRank={isSiteOwner ? getAdminRank : undefined}
-                      onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-                      onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
-                      onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
-                    />
-                  </div>
-                )}
 
               {filteredProjects.length > 0 ? (
                 <div id="latest" className="space-y-5 sm:space-y-7 scroll-mt-20">
                   <div>
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4 mb-3 sm:mb-4">
                       <h2 className={`${SECTION_HEADING_CLASS} flex items-center gap-2.5`}>
-                        {selectedGenre === 'Marvel' && !searchQuery.trim() && (
-                          <MarvelIcon className="w-8 h-[22px] sm:w-9 sm:h-6 shrink-0 rounded-[4px] shadow-[0_6px_16px_-6px_rgba(237,29,36,0.75)]" />
+                        {(selectedGenre === 'Superhero' || activeTrendingCategory === 'Superhero') && !searchQuery.trim() && (
+                          <span className="inline-flex items-center justify-center w-8 h-6 sm:w-9 sm:h-7 rounded-[6px] bg-[#ED1D24] text-white shrink-0 shadow-[0_6px_16px_-6px_rgba(237,29,36,0.75)]">
+                            <Zap className="w-4 h-4 fill-current" />
+                          </span>
                         )}
                         <span>
                           {searchQuery.trim()
@@ -1932,14 +1943,30 @@ export default function App() {
                                   : appSubFilter === 'website'
                                     ? 'Website'
                                     : 'All apps'
-                                : selectedGenre !== 'All'
-                                  ? `${selectedGenre} games`
-                                  : filter === 'All'
-                                    ? 'All builds'
-                                    : `${filterItems.find((i) => i.id === filter)?.label ?? filter}`}
+                                : activeTrendingCategory
+                                  ? /games$/i.test(activeTrendingCategory)
+                                    ? activeTrendingCategory
+                                    : `${activeTrendingCategory} games`
+                                  : selectedGenre !== 'All'
+                                    ? `${selectedGenre} games`
+                                    : filter === 'All'
+                                      ? 'All builds'
+                                      : filter === 'Game'
+                                        ? 'All Games'
+                                        : `${filterItems.find((i) => i.id === filter)?.label ?? filter}`}
                         </span>
                       </h2>
                       <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+                        {activeTrendingCategory && !searchQuery.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTrendingCategory(null)}
+                            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#64748B] dark:text-[#94A3B8] hover:text-[#0A0F1D] dark:hover:text-white transition-colors whitespace-nowrap"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Clear</span>
+                          </button>
+                        )}
                         <span className="text-[12px] sm:text-[12.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                           Showing {latestUploads.length}
                           {latestTotalCount > latestUploads.length ? ` of ${latestTotalCount}` : ''}{' '}
@@ -1953,16 +1980,6 @@ export default function App() {
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>Clear search</span>
-                          </button>
-                        )}
-                        {showSplitHome && (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectNav('Game', 'wall')}
-                            className="inline-flex items-center gap-1 text-[12.5px] sm:text-[13px] font-semibold text-[#0A0F1D] dark:text-white hover:underline whitespace-nowrap"
-                          >
-                            <span>View all {filterCounts.Game} games</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
@@ -1984,7 +2001,7 @@ export default function App() {
                       onUpdateImage={handleUpdateProjectImage}
                       getAdminRank={isSiteOwner ? getAdminRank : undefined}
                       onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-                      onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+                      onAdminEdit={isSiteOwner ? (p) => setBannerEditProject(p) : undefined}
                       onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
                     />
 
@@ -2008,7 +2025,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => {
-                              setVisibleCount(25);
+                              setVisibleCount(40);
                               document
                                 .getElementById('latest')
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2061,7 +2078,7 @@ export default function App() {
                         onUpdateImage={handleUpdateProjectImage}
                         getAdminRank={isSiteOwner ? getAdminRank : undefined}
                         onAdminSetRank={isSiteOwner ? (slot, id) => void handleAdminSetRank(slot, id) : undefined}
-                        onAdminEdit={isSiteOwner ? (p) => openOwnerPanel('manage', p.id) : undefined}
+                        onAdminEdit={isSiteOwner ? (p) => setBannerEditProject(p) : undefined}
                         onAdminDelete={isSiteOwner ? (p) => setPendingDelete(p) : undefined}
                       />
                     </div>
@@ -2088,6 +2105,7 @@ export default function App() {
                     onClick={() => {
                       setFilter('All');
                       setSelectedGenre('All');
+                      setActiveTrendingCategory(null);
                       setSelectedToolId(null);
                       setSearchQuery('');
                     }}
@@ -2434,9 +2452,17 @@ export default function App() {
 
       {/* Glassmorphism bottom bar matching banner theme across all views */}
       <BottomDock
-        activeView={activeView === 'blog' || activeView === 'blogPost' ? 'discover' : activeView}
+        activeView={activeView === 'blog' || activeView === 'blogPost' || activeView === 'extractor' ? 'discover' : activeView}
         activeFilter={filter}
         savedCount={savedIds.length}
+        mobileScale={activeDesign.dock.mobileScale}
+        mobileBottomOffset={activeDesign.dock.mobileBottomOffset}
+        mobileOpacity={activeDesign.dock.mobileOpacity}
+        mobileStyle={activeDesign.dock.mobileStyle}
+        desktopScale={activeDesign.dock.desktopScale}
+        desktopBottomOffset={activeDesign.dock.desktopBottomOffset}
+        desktopOpacity={activeDesign.dock.desktopOpacity}
+        desktopStyle={activeDesign.dock.desktopStyle}
         onSelectFilter={(next) => handleSelectNav(next, 'top')}
         onOpenShowcase={handleOpenShowcase}
         onOpenLeaderboard={handleOpenLeaderboard}
@@ -2489,8 +2515,26 @@ export default function App() {
         <Suspense fallback={null}>
           <SubmitPromptModal
             isOpen={submitOpen}
+            existingProjects={allProjects}
             onClose={() => setSubmitOpen(false)}
             onSubmit={handleCreateSubmission}
+          />
+        </Suspense>
+      )}
+
+      {isSiteOwner && bannerEditProject && (
+        <Suspense fallback={null}>
+          <BannerEditModal
+            isOpen={Boolean(bannerEditProject)}
+            user={user}
+            project={bannerEditProject}
+            override={catalogOverrides[bannerEditProject.id]}
+            onClose={() => setBannerEditProject(null)}
+            onSaveOverride={handleSaveOverride}
+            onOpenFullEditor={(p) => {
+              setBannerEditProject(null);
+              openOwnerPanel('manage', p.id);
+            }}
           />
         </Suspense>
       )}
@@ -2513,7 +2557,9 @@ export default function App() {
             onResetOverride={handleResetOverride}
             onDeleteSubmission={handleDeleteProject}
             onRequestDelete={(project) => setPendingDelete(project)}
-            onCreateEntry={handleCreateSubmission}
+            onCreateEntry={async (payload) => {
+              await handleCreateSubmission(payload);
+            }}
             onSaveLayoutSettings={async (nextConfig) => {
               if (!user || !isSiteOwner) {
                 throw new Error('Only the verified site owner can update layout settings.');

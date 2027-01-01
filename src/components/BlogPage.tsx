@@ -36,7 +36,7 @@ const TOPIC_FILTERS: readonly TopicFilter[] = [
   'Tutorials',
 ];
 
-const FEATURED_GRID_COUNT = 12;
+const ALL_ARTICLES_LIST_COUNT = 5;
 
 interface TrendingTickerTool {
   id: string;
@@ -148,13 +148,38 @@ export function BlogPage({ onGoHome, onOpenPost, containerStyle }: BlogPageProps
     });
   }, [posts, activeTopic, searchQuery]);
 
-  const { cardPosts, listPosts } = useMemo(() => {
+  const { cardPosts, listPosts, cardCoverMap } = useMemo(() => {
     const withImg = filtered.filter((p) => Boolean(p.coverImage && !brokenImages[p.id]));
     const withoutImg = filtered.filter((p) => !p.coverImage || Boolean(brokenImages[p.id]));
     const ordered = [...withImg, ...withoutImg];
+
+    const splitIndex =
+      ordered.length > ALL_ARTICLES_LIST_COUNT
+        ? ordered.length - ALL_ARTICLES_LIST_COUNT
+        : ordered.length;
+    const cards = ordered.slice(0, splitIndex);
+    const list = ordered.slice(splitIndex);
+
+    // Ensure every visible card renders a distinct banner image (no repeated fallbacks or duplicate URLs)
+    const usedUrls = new Set<string>();
+    const coverMap: Record<string, string> = {};
+    for (const post of cards) {
+      const candidate =
+        post.coverImage && !brokenImages[post.id] ? post.coverImage : '';
+      let chosen: string;
+      if (candidate && !usedUrls.has(candidate)) {
+        chosen = candidate;
+      } else {
+        chosen = pickFallbackBlogCoverImage(post, usedUrls);
+      }
+      usedUrls.add(chosen);
+      coverMap[post.id] = chosen;
+    }
+
     return {
-      cardPosts: ordered.slice(0, FEATURED_GRID_COUNT),
-      listPosts: ordered.slice(FEATURED_GRID_COUNT),
+      cardPosts: cards,
+      listPosts: list,
+      cardCoverMap: coverMap,
     };
   }, [filtered, brokenImages]);
 
@@ -380,13 +405,11 @@ export function BlogPage({ onGoHome, onOpenPost, containerStyle }: BlogPageProps
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
                 {cardPosts.map((post, idx) => {
                   const href = getBlogPostPath(post.slug);
                   const imgSrc =
-                    post.coverImage && !brokenImages[post.id]
-                      ? post.coverImage
-                      : pickFallbackBlogCoverImage(post);
+                    cardCoverMap[post.id] || pickFallbackBlogCoverImage(post);
                   return (
                     <a
                       key={post.id}
@@ -396,13 +419,13 @@ export function BlogPage({ onGoHome, onOpenPost, containerStyle }: BlogPageProps
                         e.preventDefault();
                         onOpenPost(post.slug);
                       }}
-                      className="group flex flex-col rounded-2xl border border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#0B1221] overflow-hidden hover:border-[#94A3B8] dark:hover:border-white/[0.25] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+                      className="group flex flex-col gap-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
                     >
-                      <div className="w-full h-[132px] bg-[#0F172A] overflow-hidden">
+                      <div className="w-full aspect-[16/10] rounded-2xl border border-[#E2E8F0]/80 dark:border-white/[0.08] bg-[#0F172A] overflow-hidden">
                         <img
                           src={imgSrc}
                           alt={post.coverImageAlt || post.title}
-                          width={600}
+                          width={640}
                           height={400}
                           loading={idx < 4 ? 'eager' : 'lazy'}
                           fetchPriority={idx === 0 ? 'high' : undefined}
@@ -411,16 +434,16 @@ export function BlogPage({ onGoHome, onOpenPost, containerStyle }: BlogPageProps
                           onError={() =>
                             setBrokenImages((prev) => (prev[post.id] ? prev : { ...prev, [post.id]: true }))
                           }
-                          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                         />
                       </div>
 
-                      <div className="px-3 pt-2.5 pb-3 flex flex-col gap-1.5 flex-1">
-                        <h2 className="font-display text-[13.5px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#7DD3FC] transition-colors line-clamp-2">
+                      <div className="px-0.5 flex flex-col gap-1 flex-1">
+                        <h2 className="font-display text-[14px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#7DD3FC] transition-colors line-clamp-2">
                           {post.title}
                         </h2>
-                        <div className="mt-auto pt-0.5 flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                          <span className="truncate font-medium">{post.sourceName ?? post.category}</span>
+                        <div className="flex items-center gap-1.5 text-[11.5px] text-[#64748B] dark:text-[#94A3B8]">
+                          <span className="truncate">{post.sourceName ?? post.category}</span>
                           <span aria-hidden="true">·</span>
                           <span className="whitespace-nowrap shrink-0">
                             {post.publishedAt && post.sourceName
@@ -434,18 +457,18 @@ export function BlogPage({ onGoHome, onOpenPost, containerStyle }: BlogPageProps
                 })}
               </div>
 
-              {/* Clean article index list below the 4-column card grid */}
+              {/* Minimal All Articles index capped at 5 articles */}
               {listPosts.length > 0 && (
                 <section
-                  aria-label="More blog articles"
-                  className="mt-9 pt-7 border-t border-[#E2E8F0] dark:border-white/[0.1]"
+                  aria-label="All articles"
+                  className="mt-10 pt-7 border-t border-[#E2E8F0] dark:border-white/[0.1]"
                 >
                   <div className="flex items-center justify-between mb-3">
                     <h2 className="font-display text-base font-semibold tracking-[-0.02em] text-[#0A0F1D] dark:text-white">
                       All Articles
                     </h2>
                     <span className="text-[12px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                      {listPosts.length} more
+                      {listPosts.length}
                     </span>
                   </div>
 

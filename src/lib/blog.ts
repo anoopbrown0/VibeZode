@@ -17,6 +17,16 @@ import { isOwnerUser, isValidBannerHttpUrl } from './admin';
 import { isValidCoverImageData } from './imageUpload';
 import { isSafeHref, slugify } from './slug';
 import { EDITORIAL_BLOG_POSTS } from '../data/editorialPosts';
+import blogResponsiveGrid from '../assets/images/blog_responsive_grid_1798817401889.jpg';
+import blogMultiAgent from '../assets/images/blog_multi_agent_1798817403215.jpg';
+import blogContextEng from '../assets/images/blog_context_eng_1798817403761.jpg';
+import blogDeployFlow from '../assets/images/blog_deploy_flow_1798817403792.jpg';
+import blog3dPrompt from '../assets/images/blog_3d_prompt_1798817403457.jpg';
+import blogVibeShip from '../assets/images/blog_vibe_ship_1798817403831.jpg';
+import blogArcadeLab from '../assets/images/blog_arcade_lab_1798817418995.jpg';
+import blogNeuralPrism from '../assets/images/blog_neural_prism_1798817420049.jpg';
+import blogCodeStudio from '../assets/images/blog_code_studio_1798817418903.jpg';
+import blogShaderWave from '../assets/images/blog_shader_wave_1798817420280.jpg';
 
 export const BLOG_COLLECTION = 'blogPosts';
 
@@ -107,28 +117,94 @@ const FALLBACK_BLOG_COVERS = {
   web: '/assets/blog/web-coding.webp',
   tools: '/assets/blog/ai-tools.webp',
   vibe: '/assets/blog/vibe-coding.webp',
+  responsiveGrid: blogResponsiveGrid,
+  multiAgent: blogMultiAgent,
+  contextEng: blogContextEng,
+  deployFlow: blogDeployFlow,
+  prompt3d: blog3dPrompt,
+  vibeShip: blogVibeShip,
+  arcadeLab: blogArcadeLab,
+  neuralPrism: blogNeuralPrism,
+  codeStudio: blogCodeStudio,
+  shaderWave: blogShaderWave,
 } as const;
 
-export function pickFallbackBlogCoverImage(post: {
-  title?: string;
-  category?: string;
-  tags?: string[];
-}): string {
+export const UNIQUE_BLOG_COVERS: readonly string[] = [
+  FALLBACK_BLOG_COVERS.responsiveGrid,
+  FALLBACK_BLOG_COVERS.multiAgent,
+  FALLBACK_BLOG_COVERS.contextEng,
+  FALLBACK_BLOG_COVERS.deployFlow,
+  FALLBACK_BLOG_COVERS.prompt3d,
+  FALLBACK_BLOG_COVERS.vibeShip,
+  FALLBACK_BLOG_COVERS.arcadeLab,
+  FALLBACK_BLOG_COVERS.neuralPrism,
+  FALLBACK_BLOG_COVERS.codeStudio,
+  FALLBACK_BLOG_COVERS.shaderWave,
+  FALLBACK_BLOG_COVERS.web,
+  FALLBACK_BLOG_COVERS.tools,
+  FALLBACK_BLOG_COVERS.agents,
+  FALLBACK_BLOG_COVERS.prompts,
+  FALLBACK_BLOG_COVERS.vibe,
+  FALLBACK_BLOG_COVERS.debug,
+];
+
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h >>> 0);
+}
+
+export function pickFallbackBlogCoverImage(
+  post: {
+    id?: string;
+    slug?: string;
+    title?: string;
+    category?: string;
+    tags?: string[];
+  },
+  usedUrls?: Set<string>
+): string {
   const hay = `${post.title ?? ''} ${post.category ?? ''} ${(post.tags ?? []).join(' ')}`.toLowerCase();
-  if (/\b(agent|agentic|mcp|multi-agent|autonomous)\b/.test(hay)) return FALLBACK_BLOG_COVERS.agents;
-  if (/\b(debug|bug|context|memory|security|audit|reverse|terminal)\b/.test(hay)) return FALLBACK_BLOG_COVERS.debug;
-  if (/\b(prompt|prompting|llm|model|parameter|guide|paper)\b/.test(hay)) return FALLBACK_BLOG_COVERS.prompts;
-  if (/\b(game|games|gaming|gamedev|webgl|three\.js|phaser|unity|godot|rpg|arcade|web|react|tailwind|css|html|frontend|typescript|javascript)\b/.test(hay)) {
-    return FALLBACK_BLOG_COVERS.web;
+  let preferred: string = FALLBACK_BLOG_COVERS.vibeShip;
+  if (/\b(responsive|mobile|tablet|grid|layout)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.responsiveGrid;
+  else if (/\b(multi-agent|planner|workflow)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.multiAgent;
+  else if (/\b(context|memory|scope|rules)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.contextEng;
+  else if (/\b(deploy|deployment|launch|ship|end-to-end)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.deployFlow;
+  else if (/\b(3d|three\.?js|webgl|canvas|shader|island|diorama)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.prompt3d;
+  else if (/\b(arcade|joystick|controller|retro|mario|ludo|carrom|chess)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.arcadeLab;
+  else if (/\b(prism|gemini|reasoning|research|paper|benchmark|model)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.neuralPrism;
+  else if (/\b(agent|agentic|mcp|autonomous)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.agents;
+  else if (/\b(debug|bug|security|audit|reverse|terminal)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.debug;
+  else if (/\b(prompt|prompting|llm|guide)\b/.test(hay)) preferred = FALLBACK_BLOG_COVERS.prompts;
+  else if (/\b(game|games|gaming|gamedev|unity|godot|rpg|web|react|tailwind|css|html|frontend|typescript|javascript)\b/.test(hay)) {
+    preferred = FALLBACK_BLOG_COVERS.web;
+  } else if (/\b(cursor|claude|chatgpt|codex|copilot|lovable|bolt|v0|windsurf|replit|tool|ide)\b/.test(hay)) {
+    preferred = FALLBACK_BLOG_COVERS.tools;
   }
-  if (/\b(cursor|claude|gemini|chatgpt|codex|copilot|lovable|bolt|v0|windsurf|replit|tool|ide|office|pixel|meta|nvidia)\b/.test(hay)) {
-    return FALLBACK_BLOG_COVERS.tools;
+
+  if (!usedUrls || !usedUrls.has(preferred)) {
+    return preferred;
   }
-  return FALLBACK_BLOG_COVERS.vibe;
+
+  // Pick a deterministic unused cover so cards never show duplicate banners
+  const seed = hashString(post.slug || post.id || post.title || hay);
+  const total = UNIQUE_BLOG_COVERS.length;
+  for (let offset = 0; offset < total; offset++) {
+    const candidate = UNIQUE_BLOG_COVERS[(seed + offset) % total];
+    if (!usedUrls.has(candidate)) {
+      return candidate;
+    }
+  }
+  return UNIQUE_BLOG_COVERS[seed % total];
 }
 
 export function resolvePostCoverImage(
   post: Pick<BlogPost, 'coverImageData' | 'coverImageUrl'> & {
+    id?: string;
+    slug?: string;
     title?: string;
     category?: string;
     tags?: string[];
@@ -138,7 +214,10 @@ export function resolvePostCoverImage(
     return post.coverImageData;
   }
   if (post.coverImageUrl) {
-    if (/^\/assets\/blog\/[a-z0-9-]+\.webp$/i.test(post.coverImageUrl)) {
+    if (
+      post.coverImageUrl.startsWith('data:image/') ||
+      /^(?:\/src)?\/assets\/[a-z0-9/_.-]+\.(?:webp|jpg|jpeg|png)$/i.test(post.coverImageUrl)
+    ) {
       return post.coverImageUrl;
     }
     if (isValidBannerHttpUrl(post.coverImageUrl)) {
@@ -209,7 +288,7 @@ let cachedPublishedPosts: { ts: number; items: BlogPost[] } | null = null;
 let publishedPostsInFlight: Promise<BlogPost[]> | null = null;
 const CACHE_TTL_MS = 2 * 60 * 1000;
 const FIRESTORE_TIMEOUT_MS = 3500;
-const BLOG_SUMMARY_STORAGE_KEY = 'vibezode_blog_summaries_v1';
+const BLOG_SUMMARY_STORAGE_KEY = 'vibezode_blog_summaries_v2';
 const LIVE_NEWS_STORAGE_KEY = 'vibezode_live_news_v1';
 const STORAGE_MAX_AGE_MS = 60 * 60 * 1000;
 

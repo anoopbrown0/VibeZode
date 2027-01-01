@@ -128,6 +128,49 @@ export function mapSubmissionToProject(
   };
 }
 
+export const REMOVED_AUTO_IMPORT_IDS = new Set<string>([
+  'sub_1798813113559_mqx41i',
+  'sub_1798813114506_hgckk5',
+  'sub_1798813114791_upj8mi',
+  'sub_1798813115110_t09lg4',
+  'sub_1798813115404_cyhxw2',
+  'sub_1798813115710_o2s4fg',
+  'sub_1798813115974_uy4s49',
+  'sub_1798813116242_gvjjpg',
+  'sub_1798813116567_trko1e',
+  'sub_1798813116833_k8kc8i',
+  'sub_1798813117114_yxhz1g',
+  'sub_1798813117393_bb4x6t',
+]);
+
+export async function purgeRemovedAutoImports(): Promise<void> {
+  const storageKey = 'vibezode_purged_bitrunlog_batch_v1';
+  try {
+    if (localStorage.getItem(storageKey) === 'done') return;
+  } catch {
+    // ignore storage errors
+  }
+
+  let hadFailure = false;
+  await Promise.all(
+    Array.from(REMOVED_AUTO_IMPORT_IDS).map(async (id) => {
+      try {
+        await deleteDoc(doc(db, SUBMISSIONS_COLLECTION, id));
+      } catch {
+        hadFailure = true;
+      }
+    })
+  );
+
+  if (!hadFailure) {
+    try {
+      localStorage.setItem(storageKey, 'done');
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
 export async function fetchPublicSubmissions(): Promise<Array<{ id: string; data: SubmissionDoc }>> {
   const path = SUBMISSIONS_COLLECTION;
   try {
@@ -138,7 +181,9 @@ export async function fetchPublicSubmissions(): Promise<Array<{ id: string; data
       limit(40)
     );
     const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as SubmissionDoc }));
+    return snapshot.docs
+      .filter((d) => !REMOVED_AUTO_IMPORT_IDS.has(d.id))
+      .map((d) => ({ id: d.id, data: d.data() as SubmissionDoc }));
   } catch (error) {
     // Handle missing composite index gracefully by falling back to unordered scoped query
     if (error instanceof Error && error.message.toLowerCase().includes('index')) {
@@ -149,7 +194,9 @@ export async function fetchPublicSubmissions(): Promise<Array<{ id: string; data
           limit(40)
         );
         const snap = await getDocs(fallbackQ);
-        const docs = snap.docs.map((d) => ({ id: d.id, data: d.data() as SubmissionDoc }));
+        const docs = snap.docs
+          .filter((d) => !REMOVED_AUTO_IMPORT_IDS.has(d.id))
+          .map((d) => ({ id: d.id, data: d.data() as SubmissionDoc }));
         docs.sort((a, b) => {
           const aMs = a.data.createdAt && typeof a.data.createdAt.toMillis === 'function'
             ? a.data.createdAt.toMillis()

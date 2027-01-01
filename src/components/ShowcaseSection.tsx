@@ -759,7 +759,7 @@ export function ShowcaseSection({
                           <div className="px-2 py-1.5 flex items-center justify-between gap-1.5">
                             <div className="min-w-0">
                               <span
-                                className={`block text-[11px] font-semibold truncate ${
+                                className={`block text-[11px] font-semibold leading-snug break-words ${
                                   isActive
                                     ? 'text-[#0284C7] dark:text-[#7DD3FC]'
                                     : 'text-[#334155] dark:text-[#CBD5E1]'

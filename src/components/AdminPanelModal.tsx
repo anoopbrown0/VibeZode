@@ -154,7 +154,7 @@ export function AdminPanelModal({
   const [newMedia, setNewMedia] = useState<ProjectMediaItem[]>([]);
 
   const genreSuggestions = useMemo(() => {
-    const set = new Set<string>(['Marvel', 'Indian Games', 'Action', 'Arcade', 'Racing', 'Shooter', 'Puzzle', 'Sports', 'Adventure', 'Fighting', 'Simulation', 'Parkour', 'Sandbox', 'Driving']);
+    const set = new Set<string>(['Superhero', 'Indian Games', 'Action', 'Arcade', 'Racing', 'Shooter', 'Puzzle', 'Sports', 'Adventure', 'Fighting', 'Simulation', 'Parkour', 'Sandbox', 'Driving']);
     for (const p of projects) {
       if (p.genre?.trim()) set.add(p.genre.trim());
     }
@@ -1079,7 +1079,7 @@ export function AdminPanelModal({
                     list="admin-genre-options"
                     value={newGenre}
                     onChange={(e) => setNewGenre(e.target.value)}
-                    placeholder="e.g. Marvel, Indian Games, Action, Racing, Arcade"
+                    placeholder="e.g. Superhero, Indian Games, Action, Racing, Arcade"
                     className="w-full h-10 px-3 rounded-xl bg-[#040914] border border-white/15 text-[13px] text-white placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
                   />
                 </label>

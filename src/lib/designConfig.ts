@@ -12,6 +12,7 @@ export type AiIconColorMode = 'brand' | 'white' | 'black';
 export type BannerAlign = 'left' | 'center' | 'right';
 export type BannerElementKey = 'heading' | 'subheading' | 'search' | 'aiTools' | 'stats';
 export type CardLayoutMode = 'standard' | 'full-bleed';
+export type DockStyleMode = 'liquid' | 'solid' | 'clear' | 'light';
 
 export interface DeviceLayoutConfig {
   paddingX: number; // px (0–160)
@@ -58,6 +59,16 @@ export interface SiteDesignConfig {
   cards: {
     layout: CardLayoutMode;
     darkOverlay: boolean;
+  };
+  dock: {
+    mobileScale: number; // 0.75–1.25
+    mobileBottomOffset: number; // 0–64 px
+    mobileOpacity: number; // 15–100 (%)
+    mobileStyle: DockStyleMode;
+    desktopScale: number; // 0.8–1.25
+    desktopBottomOffset: number; // 0–64 px
+    desktopOpacity: number; // 15–100 (%)
+    desktopStyle: DockStyleMode;
   };
   aiIconMode: AiIconColorMode;
 }
@@ -129,6 +140,16 @@ export const DEFAULT_DESIGN_CONFIG: SiteDesignConfig = {
     layout: 'standard',
     darkOverlay: false,
   },
+  dock: {
+    mobileScale: 1,
+    mobileBottomOffset: 14,
+    mobileOpacity: 86,
+    mobileStyle: 'liquid',
+    desktopScale: 1,
+    desktopBottomOffset: 14,
+    desktopOpacity: 86,
+    desktopStyle: 'liquid',
+  },
   aiIconMode: 'brand',
 };
 
@@ -192,6 +213,7 @@ export function sanitizeDesignConfig(raw: unknown): SiteDesignConfig {
   const rawSearch = (obj.search && typeof obj.search === 'object' ? obj.search : {}) as Record<string, unknown>;
   const rawColors = (obj.colors && typeof obj.colors === 'object' ? obj.colors : {}) as Record<string, unknown>;
   const rawCards = (obj.cards && typeof obj.cards === 'object' ? obj.cards : {}) as Record<string, unknown>;
+  const rawDock = (obj.dock && typeof obj.dock === 'object' ? obj.dock : {}) as Record<string, unknown>;
 
   const weight = rawBanner.fontWeight;
   const align = rawBanner.align;
@@ -238,6 +260,28 @@ export function sanitizeDesignConfig(raw: unknown): SiteDesignConfig {
     cards: {
       layout: cardLayout === 'full-bleed' ? 'full-bleed' : 'standard',
       darkOverlay: Boolean(rawCards.darkOverlay),
+    },
+    dock: {
+      mobileScale: Number(clampNum(rawDock.mobileScale, 0.75, 1.25, DEFAULT_DESIGN_CONFIG.dock.mobileScale).toFixed(2)),
+      mobileBottomOffset: Math.round(clampNum(rawDock.mobileBottomOffset, 0, 64, DEFAULT_DESIGN_CONFIG.dock.mobileBottomOffset)),
+      mobileOpacity: Math.round(clampNum(rawDock.mobileOpacity, 15, 100, DEFAULT_DESIGN_CONFIG.dock.mobileOpacity)),
+      mobileStyle:
+        rawDock.mobileStyle === 'liquid' ||
+        rawDock.mobileStyle === 'solid' ||
+        rawDock.mobileStyle === 'clear' ||
+        rawDock.mobileStyle === 'light'
+          ? rawDock.mobileStyle
+          : DEFAULT_DESIGN_CONFIG.dock.mobileStyle,
+      desktopScale: Number(clampNum(rawDock.desktopScale, 0.8, 1.25, DEFAULT_DESIGN_CONFIG.dock.desktopScale).toFixed(2)),
+      desktopBottomOffset: Math.round(clampNum(rawDock.desktopBottomOffset, 0, 64, DEFAULT_DESIGN_CONFIG.dock.desktopBottomOffset)),
+      desktopOpacity: Math.round(clampNum(rawDock.desktopOpacity, 15, 100, DEFAULT_DESIGN_CONFIG.dock.desktopOpacity)),
+      desktopStyle:
+        rawDock.desktopStyle === 'liquid' ||
+        rawDock.desktopStyle === 'solid' ||
+        rawDock.desktopStyle === 'clear' ||
+        rawDock.desktopStyle === 'light'
+          ? rawDock.desktopStyle
+          : DEFAULT_DESIGN_CONFIG.dock.desktopStyle,
     },
     aiIconMode: aiIconMode === 'white' || aiIconMode === 'black' || aiIconMode === 'brand' ? aiIconMode : 'brand',
   };

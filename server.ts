@@ -85,53 +85,98 @@ function checkRateLimit(key: string): boolean {
 }
 
 // Verify Firebase ID token via Google Identity Toolkit REST lookup (no IAM required)
+async function verifyFirebaseIdToken(
+  req: Request,
+  res: Response,
+  unauthorizedMessage: string
+): Promise<{ uid: string; email: string; emailVerified: boolean } | null> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: unauthorizedMessage });
+    return null;
+  }
+  const idToken = authHeader.slice('Bearer '.length).trim();
+  if (!idToken || idToken.length > 4096) {
+    res.status(401).json({ error: 'Invalid authentication token.' });
+    return null;
+  }
+  if (!firebaseConfig.apiKey) {
+    res.status(500).json({ error: 'Server authentication configuration is missing.' });
+    return null;
+  }
+
+  const lookupUrl = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const lookupRes = await fetch(lookupUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken }),
+    signal: AbortSignal.timeout(7000),
+  });
+
+  if (!lookupRes.ok) {
+    res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
+    return null;
+  }
+
+  const lookupData = (await lookupRes.json()) as {
+    users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+  };
+  const user = lookupData.users?.[0];
+  const email = user?.email?.trim().toLowerCase() ?? '';
+  if (!user?.localId) {
+    res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
+    return null;
+  }
+
+  return {
+    uid: user.localId,
+    email,
+    emailVerified: Boolean(user.emailVerified),
+  };
+}
+
+async function requireVerifiedUser(req: AuthedRequest, res: Response, next: NextFunction) {
+  try {
+    const verified = await verifyFirebaseIdToken(
+      req,
+      res,
+      'Please sign in with Google to extract details from a link.'
+    );
+    if (!verified) return;
+    if (!verified.emailVerified) {
+      res.status(403).json({ error: 'A verified email account is required to extract links.' });
+      return;
+    }
+    if (!checkRateLimit(`extract:${verified.uid}`)) {
+      res.status(429).json({ error: 'Too many extract requests. Please wait a few minutes and try again.' });
+      return;
+    }
+    req.ownerUid = verified.uid;
+    req.ownerEmail = verified.email;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Could not verify your session. Please try again.' });
+  }
+}
+
 async function requireVerifiedOwner(req: AuthedRequest, res: Response, next: NextFunction) {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Sign in with the verified owner account to use link import.' });
-      return;
-    }
-    const idToken = authHeader.slice('Bearer '.length).trim();
-    if (!idToken || idToken.length > 4096) {
-      res.status(401).json({ error: 'Invalid authentication token.' });
-      return;
-    }
-    if (!firebaseConfig.apiKey) {
-      res.status(500).json({ error: 'Server authentication configuration is missing.' });
-      return;
-    }
-
-    const lookupUrl = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-    const lookupRes = await fetch(lookupUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-      signal: AbortSignal.timeout(7000),
-    });
-
-    if (!lookupRes.ok) {
-      res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
-      return;
-    }
-
-    const lookupData = (await lookupRes.json()) as {
-      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
-    };
-    const user = lookupData.users?.[0];
-    const email = user?.email?.trim().toLowerCase() ?? '';
-    if (!user?.localId || !user.emailVerified || email !== OWNER_EMAIL) {
+    const verified = await verifyFirebaseIdToken(
+      req,
+      res,
+      'Sign in with the verified owner account to use link import.'
+    );
+    if (!verified) return;
+    if (!verified.emailVerified || verified.email !== OWNER_EMAIL) {
       res.status(403).json({ error: 'Owner permissions required for link import.' });
       return;
     }
-
-    if (!checkRateLimit(user.localId)) {
+    if (!checkRateLimit(verified.uid)) {
       res.status(429).json({ error: 'Too many import requests. Please wait a few minutes and try again.' });
       return;
     }
-
-    req.ownerUid = user.localId;
-    req.ownerEmail = email;
+    req.ownerUid = verified.uid;
+    req.ownerEmail = verified.email;
     next();
   } catch {
     res.status(401).json({ error: 'Could not verify owner session. Please try again.' });
@@ -248,21 +293,23 @@ async function readLimitedText(res: globalThis.Response, maxBytes: number): Prom
   return new TextDecoder('utf-8', { fatal: false }).decode(combined);
 }
 
-async function safeFetchHtml(rawUrl: string): Promise<{ html: string; finalUrl: string }> {
+async function safeFetchHtmlWithHeaders(
+  rawUrl: string,
+  headers: Record<string, string>,
+  maxBytes = MAX_FETCH_BYTES,
+  timeoutMs = FETCH_TIMEOUT_MS
+): Promise<{ html: string; finalUrl: string }> {
   let currentUrl = (await assertSafePublicUrl(rawUrl)).toString();
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const res = await fetch(currentUrl, {
       method: 'GET',
       redirect: 'manual',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; VibezodeBot/1.0; +https://vibezode.app)',
-        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.1',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
       const loc = res.headers.get('location');
       if (!loc || hop === MAX_REDIRECTS) {
         throw new Error('Too many redirects while fetching this URL.');
@@ -273,6 +320,7 @@ async function safeFetchHtml(rawUrl: string): Promise<{ html: string; finalUrl: 
     }
 
     if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
       throw new Error(`Target website returned HTTP ${res.status}.`);
     }
 
@@ -284,13 +332,22 @@ async function safeFetchHtml(rawUrl: string): Promise<{ html: string; finalUrl: 
       !contentType.includes('text/plain') &&
       !contentType.includes('application/json')
     ) {
+      await res.body?.cancel().catch(() => {});
       throw new Error('URL did not return a readable webpage.');
     }
 
-    const html = await readLimitedText(res, MAX_FETCH_BYTES);
+    const html = await readLimitedText(res, maxBytes);
     return { html, finalUrl: currentUrl };
   }
   throw new Error('Unable to fetch target URL.');
+}
+
+async function safeFetchHtml(rawUrl: string): Promise<{ html: string; finalUrl: string }> {
+  return safeFetchHtmlWithHeaders(rawUrl, {
+    'User-Agent': 'Mozilla/5.0 (compatible; VibezodeBot/1.0; +https://vibezode.app)',
+    Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.1',
+    'Accept-Language': 'en-US,en;q=0.9',
+  });
 }
 
 function decodeHtmlEntities(input: string): string {
@@ -373,7 +430,7 @@ function extractSinglePageSignals(html: string, finalUrl: string) {
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
     .replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
-  bodyText = stripTags(bodyText).slice(0, 3500);
+  bodyText = stripTags(bodyText).slice(0, 6500);
 
   let host = '';
   try {
@@ -382,7 +439,16 @@ function extractSinglePageSignals(html: string, finalUrl: string) {
     host = 'web';
   }
 
-  const resolvedImg = resolveSafeHttpUrl(ogImage, finalUrl, 500);
+  let jsonLdImage: string | undefined;
+  for (const snippet of jsonLdSnippets) {
+    const imgMatch = snippet.match(/"image"\s*:\s*"(https?:\/\/[^"]+)"/i);
+    if (imgMatch?.[1]) {
+      jsonLdImage = imgMatch[1];
+      break;
+    }
+  }
+
+  const resolvedImg = resolveSafeHttpUrl(ogImage ?? jsonLdImage, finalUrl, 500);
   const title = stripTags(ogTitle || twitterTitle || rawTitleTag || host).slice(0, 100);
   const description = stripTags(ogDesc || twitterDesc || metaDesc || '').slice(0, 500);
 
@@ -396,6 +462,105 @@ function extractSinglePageSignals(html: string, finalUrl: string) {
     jsonLdSnippets,
     bodyText,
   };
+}
+
+async function captureScreenshotUrl(targetUrl: string): Promise<string | undefined> {
+  try {
+    const safeTarget = (await assertSafePublicUrl(targetUrl)).toString();
+    const endpoint = `https://api.microlink.io/?url=${encodeURIComponent(safeTarget)}&screenshot=true&meta=false`;
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; VibezodeBot/1.0; +https://vibezode.app)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return undefined;
+    const payload = (await res.json()) as {
+      status?: string;
+      data?: { screenshot?: { url?: string } };
+    };
+    const shotUrl = payload?.data?.screenshot?.url;
+    if (typeof shotUrl !== 'string') return undefined;
+    const resolved = resolveSafeHttpUrl(shotUrl, safeTarget, 500);
+    if (!resolved || !resolved.startsWith('https://')) return undefined;
+    return resolved;
+  } catch {
+    return undefined;
+  }
+}
+
+const ALLOWED_PROXY_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+]);
+const MAX_PROXY_IMAGE_BYTES = 3_500_000;
+
+async function readLimitedBytes(res: globalThis.Response, maxBytes: number): Promise<Buffer> {
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        throw new Error('Image is too large to import (max 3.5 MB).');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+}
+
+async function safeFetchImageDataUrl(rawUrl: string): Promise<string> {
+  let currentUrl = (await assertSafePublicUrl(rawUrl)).toString();
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetch(currentUrl, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; VibezodeBot/1.0; +https://vibezode.app)',
+        Accept: 'image/webp,image/png,image/jpeg,image/gif,image/avif;q=0.9,*/*;q=0.1',
+      },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc || hop === MAX_REDIRECTS) {
+        throw new Error('Too many redirects while loading screenshot.');
+      }
+      currentUrl = (await assertSafePublicUrl(new URL(loc, currentUrl).toString())).toString();
+      continue;
+    }
+
+    if (!res.ok) {
+      throw new Error(`Screenshot host returned HTTP ${res.status}.`);
+    }
+
+    const rawMime = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!ALLOWED_PROXY_IMAGE_TYPES.has(rawMime)) {
+      throw new Error('Link did not return a supported image format.');
+    }
+    const normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    const buffer = await readLimitedBytes(res, MAX_PROXY_IMAGE_BYTES);
+    if (buffer.length < 32) {
+      throw new Error('Fetched image was empty.');
+    }
+    return `data:${normalizedMime};base64,${buffer.toString('base64')}`;
+  }
+  throw new Error('Could not fetch screenshot image.');
 }
 
 function classifyHeuristic(text: string, url: string): { category: ProjectCategory; genre: string } {
@@ -427,20 +592,57 @@ function classifyHeuristic(text: string, url: string): { category: ProjectCatego
   return { category: 'App', genre: 'Productivity' };
 }
 
-function ensureWordRangePrompt(rawPrompt: string, fallbackContext: { title: string; summary: string; category: ProjectCategory; host: string }): string {
-  let clean = rawPrompt.replace(/\s+/g, ' ').trim();
-  const words = clean ? clean.split(/\s+/).filter(Boolean) : [];
-  if (words.length >= 52 && clean.length <= 3000) {
-    return clean.slice(0, 3000);
+function countWordsServer(text: string): number {
+  const clean = text.trim();
+  return clean ? clean.split(/\s+/).filter(Boolean).length : 0;
+}
+
+function trimToWordLimit(text: string, maxWords: number): string {
+  const words = text.replace(/\s+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(' ');
+  const sliced = words.slice(0, maxWords).join(' ');
+  const lastPeriod = Math.max(sliced.lastIndexOf('. '), sliced.lastIndexOf('! '), sliced.lastIndexOf('? '));
+  if (lastPeriod > Math.floor(sliced.length * 0.72)) {
+    return sliced.slice(0, lastPeriod + 1).trim();
   }
-  const addition =
+  return `${sliced.replace(/[,;:\s]+$/, '')}.`;
+}
+
+function ensureWordRangePrompt(
+  rawPrompt: string,
+  fallbackContext: { title: string; summary: string; category: ProjectCategory; host: string },
+  minWords = 52,
+  maxWords = 500
+): string {
+  let clean = rawPrompt.replace(/\s+/g, ' ').trim();
+  let wc = countWordsServer(clean);
+  if (wc >= minWords && wc <= maxWords) {
+    return clean;
+  }
+  if (wc > maxWords) {
+    return trimToWordLimit(clean, maxWords);
+  }
+
+  const baseAddition =
     fallbackContext.category === 'Game'
-      ? `Design ${fallbackContext.title} as an instant browser-based ${fallbackContext.category.toLowerCase()} inspired by ${fallbackContext.host}. ${fallbackContext.summary} Include responsive controls for both desktop and mobile screens, crisp visual feedback on every player action, a clean HUD tracking progress and score, smooth 60fps rendering, cohesive lighting and typography, quick restart flow, and an engaging core loop with escalating challenge and satisfying polish.`
+      ? `Build ${fallbackContext.title} as an instant, zero-install browser game hosted on ${fallbackContext.host}. ${fallbackContext.summary} Anchor the core gameplay loop around immediate tactile action, escalating challenge, clear win/loss states, and instant one-click restarts. Design cohesive art direction with atmospheric lighting, crisp silhouettes, expressive motion, and readable high-contrast UI typography that pops cleanly in both desktop widescreen and mobile portrait frames. Implement responsive controls supporting keyboard/mouse input alongside intuitive on-screen touch steering or action triggers so mobile players have the same precision as desktop players. Add smooth 60fps rendering, responsive camera tracking, subtle screen shake, particle bursts, impact flashes, and satisfying micro-feedback for every jump, dash, collision, pickup, combo, or score milestone. Include a clean minimal HUD displaying only essential indicators such as score, progress, timer, health or streak, and a quick pause/restart menu without cluttering the playfield. Layer in procedural Web Audio sound effects with distinct pitch variation for actions, ambient background atmosphere, and a mute toggle saved across sessions.`
       : fallbackContext.category === 'Dashboard'
-        ? `Build ${fallbackContext.title} as a polished web dashboard inspired by ${fallbackContext.host}. ${fallbackContext.summary} Organize key metrics into clean KPI cards, interactive filters, responsive charts, and scannable data tables with crisp spacing, balanced contrast, light/dark adaptability, keyboard-friendly navigation, empty and loading states, and snappy real-time visual feedback across desktop and mobile viewports.`
-        : `Build ${fallbackContext.title} as a sleek, focused web application inspired by ${fallbackContext.host}. ${fallbackContext.summary} Craft an intuitive single-screen interface with responsive desktop and mobile layouts, clear visual hierarchy, fast interactive workflows, helpful inline feedback, keyboard shortcuts where useful, smooth micro-interactions, accessible contrast, and clean modular architecture ready for instant browser use without installation.`;
-  clean = clean ? `${clean} ${addition}` : addition;
-  return clean.slice(0, 3000);
+        ? `Build ${fallbackContext.title} as a polished, high-clarity web dashboard inspired by ${fallbackContext.host}. ${fallbackContext.summary} Organize primary metrics into clean KPI summary cards, interactive time-range and category filters, responsive multi-series charts with hover tooltips, and scannable sortable tables with generous whitespace and disciplined visual hierarchy. Ensure balanced light and dark theme contrast, keyboard-friendly navigation, crisp empty and loading skeleton states, CSV or snapshot export actions, and snappy real-time state updates across desktop, tablet, and mobile viewports. Use a clean modular architecture with strict typing, deterministic client-side state transitions, and accessible color semantics so insights are effortless to interpret at a glance.`
+        : `Build ${fallbackContext.title} as a sleek, focused, zero-install web application inspired by ${fallbackContext.host}. ${fallbackContext.summary} Craft an intuitive interface with crisp visual hierarchy, generous spacing, clear primary actions, fast interactive workflows, helpful inline validation, keyboard shortcuts for power users, and smooth micro-interactions that feel immediate and responsive. Support both desktop and mobile viewports gracefully with adaptive navigation, accessible contrast in light and dark themes, clean empty and error states, and reliable client-side state persistence where useful. Keep the architecture modular, cleanly typed, and fast-loading so the app feels ready for everyday use right in the browser.`;
+
+  clean = clean ? `${clean} ${baseAddition}` : baseAddition;
+
+  if (minWords >= 400) {
+    const extraDetail =
+      fallbackContext.category === 'Game'
+        ? ` Structure progression through varied levels, escalating difficulty curves, optional challenge objectives, or unlockable visual styles so players feel rewarded for mastering mechanics and returning for higher scores. Persist personal bests, settings, and unlocked cosmetics locally in browser storage with safe fallbacks. Tune physics and frame-rate-independent delta timing carefully so movement feels crisp on both 60Hz and high-refresh displays while keeping draw calls lean and memory usage stable. Include an inviting, atmospheric title screen that showcases the live scene immediately in the background with a prominent Play action, a compact controls reference, graphics or audio quality preferences, and zero blocking walls before gameplay begins.`
+        : ` Refine transitions and micro-animations with subtle easing curves, respect reduced-motion preferences, maintain consistent spacing and border tokens across every panel and modal, and include clear status feedback for saving, filtering, or sharing workflows. Ensure fast initial paint, zero layout shift during data loading, clean responsive breakpoints from narrow phones up to wide desktop monitors, and polished touch targets throughout so every interaction feels intentional, dependable, and cohesive from first visit to repeat use.`;
+    if (countWordsServer(clean) < minWords) {
+      clean = `${clean} ${extraDetail}`;
+    }
+  }
+
+  return trimToWordLimit(clean, maxWords);
 }
 
 function clampSummary(raw: string, fallbackTitle: string, host: string): string {
@@ -512,7 +714,7 @@ function extractSiteCandidates(html: string, finalUrl: string): HtmlCandidate[] 
     } catch {
       continue;
     }
-    if (/(twitter\.com|x\.com|discord\.(gg|com)|github\.com|youtube\.com|youtu\.be|instagram\.com|tiktok\.com|linkedin\.com|reddit\.com|mailto:)/i.test(linkHost)) {
+    if (/(?:^|\.)(twitter\.com|x\.com|discord\.gg|discord\.com|discordapp\.com|github\.com|youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com|instagram\.com|instagr\.am|threads\.com|threads\.net|facebook\.com|fb\.com|fb\.watch|messenger\.com|meta\.com|meta\.ai|muse\.ai|whatsapp\.com|wa\.me|tiktok\.com|linkedin\.com|reddit\.com|pinterest\.com|snapchat\.com|spotify\.com|music\.apple\.com|soundcloud\.com|play\.google\.com|apps\.apple\.com|twitch\.tv|kick\.com|patreon\.com|ko-fi\.com|buymeacoffee\.com|linktr\.ee|beacons\.ai|stan\.store)$/i.test(linkHost) || /^mailto:/i.test(resolvedUrl)) {
       continue;
     }
 
@@ -522,7 +724,9 @@ function extractSiteCandidates(html: string, finalUrl: string): HtmlCandidate[] 
     const imgAlt = inner.match(/<img[^>]+alt=["']([^"']+)["']/i)?.[1];
     const heading = inner.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1];
     const innerText = stripTags(inner);
-    const titleRaw = stripTags(heading || imgAlt || innerText.split('·')[0] || '');
+    const titleRaw = stripTags(heading || imgAlt || innerText.split('·')[0] || '')
+      .replace(/\s+(?:game\s+artwork|artwork|cover\s+art|cover\s+image|thumbnail|screenshot|banner|logo)$/i, '')
+      .trim();
     if (!titleRaw || titleRaw.length < 2) continue;
 
     const looksLikeProjectPath =
@@ -602,22 +806,32 @@ function safeParseJson<T>(raw: string | undefined): T | null {
   }
 }
 
-async function enrichSingleWithGemini(signals: ReturnType<typeof extractSinglePageSignals>): Promise<{
+async function enrichSingleWithGemini(
+  signals: ReturnType<typeof extractSinglePageSignals>,
+  options?: { minWords?: number; maxWords?: number }
+): Promise<{
   item: ExtractedCatalogItem;
   warning?: string;
 }> {
-  const heuristic = classifyHeuristic(`${signals.title} ${signals.description} ${signals.bodyText.slice(0, 800)}`, signals.finalUrl);
+  const minWords = options?.minWords ?? 400;
+  const maxWords = options?.maxWords ?? 500;
+  const heuristic = classifyHeuristic(`${signals.title} ${signals.description} ${signals.bodyText.slice(0, 1200)}`, signals.finalUrl);
   const fallbackItem: ExtractedCatalogItem = {
     title: (signals.title || signals.host).slice(0, 80),
     category: heuristic.category,
     genre: heuristic.genre,
     summary: clampSummary(signals.description, signals.title, signals.host),
-    prompt: ensureWordRangePrompt('', {
-      title: signals.title || signals.host,
-      summary: signals.description || `Explore ${signals.title} directly in the browser.`,
-      category: heuristic.category,
-      host: signals.host,
-    }),
+    prompt: ensureWordRangePrompt(
+      '',
+      {
+        title: signals.title || signals.host,
+        summary: signals.description || `Explore ${signals.title} directly in the browser.`,
+        category: heuristic.category,
+        host: signals.host,
+      },
+      minWords,
+      maxWords
+    ),
     authorName: (signals.authorHint || signals.host).slice(0, 60),
     websiteUrl: signals.finalUrl.slice(0, 300),
     ...(signals.imageUrl ? { imageUrl: signals.imageUrl } : {}),
@@ -639,8 +853,13 @@ async function enrichSingleWithGemini(signals: ReturnType<typeof extractSinglePa
       description: signals.description,
       authorHint: signals.authorHint,
       jsonLd: signals.jsonLdSnippets,
-      bodyExcerpt: signals.bodyText.slice(0, 3000),
+      bodyExcerpt: signals.bodyText.slice(0, 6000),
     });
+
+    const isLongPrompt = minWords >= 400;
+    const promptInstruction = isLongPrompt
+      ? `For "prompt", if the webpage explicitly contains a full original creator prompt of at least ${minWords} words, reuse it and set promptSource="creator". Otherwise write a rich, comprehensive, vivid, faithful single build prompt STRICTLY between ${minWords} and ${maxWords} words (aim for ~445 to 475 words) that would recreate this exact product from scratch in one shot. Include every real detail found in the page (title, premise, core loop, game modes or app workflows, controls on both desktop and mobile, visual art direction, lighting, palette, UI/HUD, audio/sound design, progression/scoring, settings, responsive layout, performance, and technical architecture). Write flowing prose paragraphs with zero markdown headings, zero bullet lists, and do not mention word counts. Set promptSource="ai-generated".`
+      : 'For "prompt", if the webpage explicitly contains the original creator prompt, reuse it and set promptSource="creator". Otherwise write a vivid, faithful single build prompt of 65 to 110 words that would recreate this exact product (core mechanics/features, visual aesthetic, layout, controls, and feel) and set promptSource="ai-generated".';
 
     const interaction = await aiClient.interactions.create({
       model: 'gemini-helium',
@@ -649,8 +868,7 @@ async function enrichSingleWithGemini(signals: ReturnType<typeof extractSinglePa
         'Analyze the crawled webpage JSON and extract clean, accurate metadata. ' +
         'Classify category strictly as "Game", "App", or "Dashboard". ' +
         'Write a punchy summary between 60 and 180 characters. ' +
-        'For "prompt", if the webpage explicitly contains the original creator prompt, reuse it and set promptSource="creator". ' +
-        'Otherwise write a vivid, faithful single build prompt of 65 to 110 words that would recreate this exact product (core mechanics/features, visual aesthetic, layout, controls, and feel) and set promptSource="ai-generated". ' +
+        promptInstruction + ' ' +
         'Never invent fake play counts or external links.',
       input: promptInput,
       generation_config: { thinking_level: 'low' },
@@ -682,12 +900,46 @@ async function enrichSingleWithGemini(signals: ReturnType<typeof extractSinglePa
     const category = normalizeCategory(parsed.category, heuristic.category);
     const title = (parsed.title || fallbackItem.title).trim().slice(0, 80);
     const summary = clampSummary(parsed.summary || fallbackItem.summary, title, signals.host);
-    const prompt = ensureWordRangePrompt(parsed.prompt || '', {
-      title,
-      summary,
-      category,
-      host: signals.host,
-    });
+    let candidatePrompt = (parsed.prompt || '').replace(/\s+/g, ' ').trim();
+
+    // If Gemini returned slightly under the 400-word target, do one focused expansion pass so the prose stays 100% cohesive & specific.
+    if (isLongPrompt && countWordsServer(candidatePrompt) >= 80 && countWordsServer(candidatePrompt) < minWords) {
+      try {
+        const expandRes = await aiClient.interactions.create({
+          model: 'gemini-helium',
+          system_instruction:
+            `Expand and enrich the given build prompt into a single cohesive, vivid, ready-to-paste specification strictly between ${minWords} and ${maxWords} words (target 455 words). Keep every real fact accurate, write plain prose with no markdown headings or bullet points, and never mention word count.`,
+          input: JSON.stringify({
+            title,
+            category,
+            summary,
+            url: signals.finalUrl,
+            draftPrompt: candidatePrompt,
+            bodyExcerpt: signals.bodyText.slice(0, 3500),
+          }),
+          generation_config: { thinking_level: 'low' },
+          store: false,
+        });
+        const expanded = (expandRes.output_text ?? '').replace(/\s+/g, ' ').trim();
+        if (countWordsServer(expanded) >= minWords - 20) {
+          candidatePrompt = expanded;
+        }
+      } catch {
+        // Fall through to deterministic padding in ensureWordRangePrompt
+      }
+    }
+
+    const prompt = ensureWordRangePrompt(
+      candidatePrompt,
+      {
+        title,
+        summary,
+        category,
+        host: signals.host,
+      },
+      minWords,
+      maxWords
+    );
 
     return {
       item: {
@@ -867,6 +1119,1377 @@ async function startServer() {
   });
   app.use(express.json({ limit: '32kb' }));
 
+  app.post('/api/extract-url', requireVerifiedUser, async (req: AuthedRequest, res: Response) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+      if (!rawUrl.trim()) {
+        res.status(400).json({ error: 'Please paste a game, app, or website link.' });
+        return;
+      }
+      const { html, finalUrl } = await safeFetchHtml(rawUrl);
+      const signals = extractSinglePageSignals(html, finalUrl);
+      const screenshotPromise = signals.imageUrl
+        ? Promise.resolve(signals.imageUrl)
+        : captureScreenshotUrl(finalUrl);
+      const [enrichResult, resolvedImageUrl] = await Promise.all([
+        enrichSingleWithGemini(signals, { minWords: 400, maxWords: 500 }),
+        screenshotPromise,
+      ]);
+      const finalItem: ExtractedCatalogItem = {
+        ...enrichResult.item,
+        ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+      };
+      res.json({ item: finalItem, ...(enrichResult.warning ? { warning: enrichResult.warning } : {}) });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not extract details from that link.',
+      });
+    }
+  });
+
+  app.post('/api/proxy-image', requireVerifiedUser, async (req: AuthedRequest, res: Response) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+      if (!rawUrl.trim()) {
+        res.status(400).json({ error: 'Image URL is required.' });
+        return;
+      }
+      const dataUrl = await safeFetchImageDataUrl(rawUrl);
+      res.json({ dataUrl });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not load screenshot for adjustment.',
+      });
+    }
+  });
+
+  const normalizeUrlKey = (raw: string): string => {
+    try {
+      const u = new URL(raw);
+      return `${u.hostname.replace(/^www\./i, '').toLowerCase()}${u.pathname.replace(/\/+$/, '').toLowerCase()}`;
+    } catch {
+      return raw.trim().toLowerCase().replace(/\/+$/, '');
+    }
+  };
+
+  const SOFT_ERROR_RE =
+    /\b(404\s*not\s*found|page\s*not\s*found|could\s*not\s*be\s*found|domain\s*(is\s*)?for\s*sale|this\s*domain\s*is\s*parked|access\s*denied|forbidden|error\s*403|error\s*404|error\s*500|site\s*unavailable|under\s*construction)\b/i;
+
+  const inspectPlayableGameUrl = async (
+    rawUrl: string
+  ): Promise<{ playable: boolean; finalUrl: string; ogImage?: string }> => {
+    try {
+      let currentUrl = (await assertSafePublicUrl(rawUrl)).toString();
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        const res = await fetch(currentUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          signal: AbortSignal.timeout(5500),
+        });
+
+        if (res.status >= 300 && res.status < 400) {
+          await res.body?.cancel().catch(() => {});
+          const loc = res.headers.get('location');
+          if (!loc || hop === MAX_REDIRECTS) {
+            return { playable: false, finalUrl: currentUrl };
+          }
+          const nextUrl = (await assertSafePublicUrl(new URL(loc, currentUrl).toString())).toString();
+          if (SKIP_PATH_RE.test(nextUrl)) {
+            return { playable: false, finalUrl: nextUrl };
+          }
+          currentUrl = nextUrl;
+          continue;
+        }
+
+        if (res.status < 200 || res.status >= 300) {
+          await res.body?.cancel().catch(() => {});
+          return { playable: false, finalUrl: currentUrl };
+        }
+
+        const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.includes('text/html') && !contentType.includes('application/xhtml')) {
+          await res.body?.cancel().catch(() => {});
+          return { playable: false, finalUrl: currentUrl };
+        }
+
+        // Read up to 48 KB to verify it's a real playable HTML page and grab og:image if missing
+        const sampleHtml = await readLimitedText(res, 48_000);
+        if (sampleHtml.trim().length < 150) {
+          return { playable: false, finalUrl: currentUrl };
+        }
+
+        const titleTag = stripTags(sampleHtml.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '');
+        const headText = stripTags(sampleHtml.slice(0, 8000));
+        if (
+          /^(404|403|500|502|503|error|not found|page not found|access denied|sign in|log in)$/i.test(
+            titleTag.trim()
+          ) ||
+          SOFT_ERROR_RE.test(titleTag) ||
+          (sampleHtml.length < 4000 && SOFT_ERROR_RE.test(headText))
+        ) {
+          return { playable: false, finalUrl: currentUrl };
+        }
+
+        const rawOg =
+          extractMeta(sampleHtml, 'property', 'og:image:secure_url') ??
+          extractMeta(sampleHtml, 'property', 'og:image') ??
+          extractMeta(sampleHtml, 'name', 'twitter:image:src') ??
+          extractMeta(sampleHtml, 'name', 'twitter:image');
+        const ogImage = resolveSafeHttpUrl(rawOg, currentUrl, 500);
+
+        return { playable: true, finalUrl: currentUrl, ogImage };
+      }
+      return { playable: false, finalUrl: currentUrl };
+    } catch {
+      return { playable: false, finalUrl: rawUrl };
+    }
+  };
+
+  // --- Social link extraction helpers (YouTube & Instagram -> real playable web games) ---
+  const BROWSER_UA =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+  const SOCIAL_PREVIEW_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
+
+  const NON_GAME_HOST_RE =
+    /(?:^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|ytimg\.com|music\.youtube\.com|tv\.youtube\.com|studio\.youtube\.com|kids\.youtube\.com|blog\.youtube|instagram\.com|instagr\.am|cdninstagram\.com|help\.instagram\.com|about\.instagram\.com|privacycenter\.instagram\.com|ig\.me|facebook\.com|fb\.com|fb\.me|fb\.watch|fbcdn\.net|about\.fb\.com|business\.facebook\.com|developers\.facebook\.com|messenger\.com|m\.me|threads\.net|threads\.com|l\.threads\.net|l\.threads\.com|l\.instagram\.com|l\.facebook\.com|lm\.facebook\.com|meta\.com|meta\.ai|about\.meta\.com|store\.meta\.com|horizon\.meta\.com|oculus\.com|quest\.com|muse\.ai|muse\.io|twitter\.com|x\.com|t\.co|tiktok\.com|discord\.gg|discord\.com|discordapp\.com|reddit\.com|linkedin\.com|pinterest\.com|snapchat\.com|whatsapp\.com|wa\.me|t\.me|telegram\.me|telegram\.org|open\.spotify\.com|spotify\.com|music\.apple\.com|podcasts\.apple\.com|itunes\.apple\.com|apps\.apple\.com|play\.google\.com|soundcloud\.com|deezer\.com|tidal\.com|pandora\.com|bandcamp\.com|shazam\.com|audiomack\.com|patreon\.com|buymeacoffee\.com|ko-fi\.com|kofi\.com|gofundme\.com|paypal\.com|stripe\.com|gumroad\.com|amazon\.com|amzn\.to|amzn\.in|flipkart\.com|shopify\.com|myshopify\.com|etsy\.com|accounts\.google\.com|support\.google\.com|policies\.google\.com|maps\.google\.com|withgoogle\.com|google\.com|googleapis\.com|googleusercontent\.com|gstatic\.com|w3\.org|schema\.org|mozilla\.org|apple\.com|wikipedia\.org|medium\.com|substack\.com|linktr\.ee|beacons\.ai|stan\.store|bento\.me|bio\.link|linkin\.bio|carrd\.co|taplink\.cc|lnk\.bio|solo\.to|campsite\.bio|hoo\.be|allmylinks\.com|notion\.so|docs\.google\.com|forms\.gle|drive\.google\.com|calendly\.com|twitch\.tv|kick\.com|store\.steampowered\.com|steampowered\.com|epicgames\.com|playstation\.com|xbox\.com|nintendo\.com)$/i;
+
+  const BIO_LINK_HUB_HOST_RE =
+    /(?:^|\.)(linktr\.ee|beacons\.ai|stan\.store|bento\.me|bio\.link|linkin\.bio|carrd\.co|taplink\.cc|lnk\.bio|solo\.to|campsite\.bio|hoo\.be|allmylinks\.com)$/i;
+
+  const NON_GAME_SOCIAL_TITLE_RE =
+    /^(threads|instagram|facebook|meta|meta ai|muse|youtube|youtube music|spotify|apple music|soundcloud|tiktok|x|twitter|discord|reddit|telegram|whatsapp|linktree|beacons|log in|sign up|page not found)$/i;
+
+  const GAME_HOST_HINT_RE =
+    /(?:itch\.io|poki\.com|crazygames\.com|quenq\.com|vercel\.app|netlify\.app|github\.io|pages\.dev|glitch\.me|replit\.app|replit\.dev|lovable\.app|bolt\.host|web\.app|firebaseapp\.com|codepen\.io|codesandbox\.io|stackblitz\.com|newgrounds\.com|gamejolt\.com|silvergames\.com|twoplayergames\.org|coolmathgames\.com|miniclip\.com|addictinggames\.com|kongregate\.com|lagged\.com|y8\.com|friv\.com|construct\.net|playcanvas\.com|patch\.gg|bumshi|vibezode|games\.|game\.|play\.)/i;
+
+  const parseYouTubeVideoId = (rawUrl: string): string | null => {
+    try {
+      const u = new URL(rawUrl.trim().startsWith('http') ? rawUrl.trim() : `https://${rawUrl.trim()}`);
+      const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+      if (host === 'youtu.be') {
+        const id = u.pathname.split('/').filter(Boolean)[0] ?? '';
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+      }
+      if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+        const v = u.searchParams.get('v');
+        if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+        const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([a-zA-Z0-9_-]{11})(?:[/?#]|$)/);
+        if (m?.[1]) return m[1];
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const parseInstagramPost = (
+    rawUrl: string
+  ): { kind: 'reel' | 'p' | 'tv'; code: string; canonicalUrl: string } | null => {
+    try {
+      const u = new URL(rawUrl.trim().startsWith('http') ? rawUrl.trim() : `https://${rawUrl.trim()}`);
+      const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+      if (host !== 'instagram.com' && host !== 'instagr.am') return null;
+      const parts = u.pathname.split('/').filter(Boolean);
+      for (let i = 0; i < parts.length - 1; i++) {
+        const seg = parts[i].toLowerCase();
+        const code = parts[i + 1];
+        if (
+          (seg === 'reel' || seg === 'reels' || seg === 'p' || seg === 'tv') &&
+          /^[a-zA-Z0-9_-]{5,32}$/.test(code)
+        ) {
+          const kind = seg === 'reels' ? 'reel' : seg;
+          return {
+            kind,
+            code,
+            canonicalUrl: `https://www.instagram.com/${kind}/${code}/`,
+          };
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const parseYouTubeChannel = (
+    rawUrl: string
+  ): { canonicalUrl: string; channelId?: string; handle?: string } | null => {
+    try {
+      const u = new URL(rawUrl.trim().startsWith('http') ? rawUrl.trim() : `https://${rawUrl.trim()}`);
+      const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+      if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') return null;
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (parts.length === 0) return null;
+      const first = parts[0];
+      if (first.startsWith('@') && first.length >= 2) {
+        return { canonicalUrl: `https://www.youtube.com/${first}`, handle: first };
+      }
+      if (first === 'channel' && parts[1] && /^UC[a-zA-Z0-9_-]{18,}$/.test(parts[1])) {
+        return { canonicalUrl: `https://www.youtube.com/channel/${parts[1]}`, channelId: parts[1] };
+      }
+      if ((first === 'c' || first === 'user') && parts[1]) {
+        return { canonicalUrl: `https://www.youtube.com/${first}/${parts[1]}`, handle: parts[1] };
+      }
+      // Bare vanity channel path like youtube.com/SomeCreator
+      if (
+        !/^(watch|shorts|live|embed|v|feed|results|playlist|redirect|premium|music|gaming|podcasts|account|channel|c|user)$/i.test(
+          first
+        ) &&
+        /^[a-zA-Z0-9._-]{2,60}$/.test(first)
+      ) {
+        return { canonicalUrl: `https://www.youtube.com/${first}`, handle: first };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const parseInstagramProfile = (
+    rawUrl: string
+  ): { username: string; canonicalUrl: string } | null => {
+    try {
+      const u = new URL(rawUrl.trim().startsWith('http') ? rawUrl.trim() : `https://${rawUrl.trim()}`);
+      const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+      if (host !== 'instagram.com' && host !== 'instagr.am') return null;
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (parts.length === 0) return null;
+      const first = parts[0];
+      if (
+        /^(reel|reels|p|tv|stories|explore|accounts|direct|about|legal|developer|directory|lite|nametag|privacy|session|terms|web)$/i.test(
+          first
+        )
+      ) {
+        return null;
+      }
+      if (/^[a-zA-Z0-9._]{1,30}$/.test(first)) {
+        return {
+          username: first,
+          canonicalUrl: `https://www.instagram.com/${first}/`,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const isBioLinkHubUrl = (rawUrl: string): boolean => {
+    try {
+      const u = new URL(rawUrl.trim().startsWith('http') ? rawUrl.trim() : `https://${rawUrl.trim()}`);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      return BIO_LINK_HUB_HOST_RE.test(host);
+    } catch {
+      return false;
+    }
+  };
+
+  const extractBioHubLinksFromText = (rawText: string): string[] => {
+    const text = decodeHtmlEntities(unescapeJsonSnippet(rawText));
+    const found: string[] = [];
+    const seen = new Set<string>();
+    const re =
+      /(?:https?:\/\/)?(?:www\.)?(?:linktr\.ee|beacons\.ai|stan\.store|bento\.me|bio\.link|linkin\.bio|carrd\.co|taplink\.cc|lnk\.bio|solo\.to|campsite\.bio|hoo\.be|allmylinks\.com)\/[^\s<>"'`\\)]+/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) && found.length < 6) {
+      const cleaned = m[0].trim().replace(/[),.;:!?\]'"}>]+$/g, '');
+      const full = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+      const key = normalizeUrlKey(full);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      found.push(full);
+    }
+    return found;
+  };
+
+  const expandBioLinkHubs = async (hubUrls: string[]): Promise<string[]> => {
+    const uniqueHubs = Array.from(new Set(hubUrls.filter((u) => isBioLinkHubUrl(u)))).slice(0, 4);
+    if (uniqueHubs.length === 0) return [];
+    const results = await Promise.allSettled(
+      uniqueHubs.map((hub) =>
+        safeFetchHtmlWithHeaders(
+          hub,
+          {
+            'User-Agent': BROWSER_UA,
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          MAX_FETCH_BYTES,
+          8000
+        )
+      )
+    );
+    const extracted: string[] = [];
+    for (const r of results) {
+      if (r.status === 'fulfilled') {
+        extracted.push(...extractCandidateUrlsFromText(r.value.html));
+      }
+    }
+    return extracted;
+  };
+
+  const unwrapRedirectUrl = (raw: string): string => {
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      if (host === 'youtube.com' && u.pathname === '/redirect') {
+        const target = u.searchParams.get('q');
+        if (target && /^https?:\/\//i.test(target)) return target;
+      }
+      if ((host === 'l.instagram.com' || host === 'l.facebook.com' || host === 'lm.facebook.com') && u.searchParams.get('u')) {
+        const target = u.searchParams.get('u')!;
+        if (/^https?:\/\//i.test(target)) return target;
+      }
+      if (host === 'www.google.com' && u.pathname === '/url') {
+        const target = u.searchParams.get('q') ?? u.searchParams.get('url');
+        if (target && /^https?:\/\//i.test(target)) return target;
+      }
+    } catch {
+      // Keep original
+    }
+    return raw;
+  };
+
+  const isCandidateGameHost = (rawUrl: string): boolean => {
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      if (!host || !host.includes('.')) return false;
+      if (NON_GAME_HOST_RE.test(host)) return false;
+      if (/\.(?:jpg|jpeg|png|gif|webp|avif|svg|mp4|webm|mov|mp3|wav|pdf|zip|css|js|json|ico|woff2?)$/i.test(u.pathname)) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const scoreGameUrl = (rawUrl: string): number => {
+    let score = 0;
+    try {
+      const u = new URL(rawUrl);
+      const host = u.hostname.toLowerCase();
+      if (GAME_HOST_HINT_RE.test(host)) score += 10;
+      if (/\/(?:play|game|games|g|demo|app|build|arcade)\b/i.test(u.pathname)) score += 5;
+      if (u.pathname.length > 1 && u.pathname !== '/') score += 1;
+      if (/\/(?:privacy|terms|contact|about|pricing|login|signup|blog|news|press|jobs|faq)\b/i.test(u.pathname)) {
+        score -= 10;
+      }
+    } catch {
+      return -100;
+    }
+    return score;
+  };
+
+  const unescapeJsonSnippet = (raw: string): string =>
+    raw
+      .replace(/\\u0026/gi, '&')
+      .replace(/\\u003d/gi, '=')
+      .replace(/\\u002f/gi, '/')
+      .replace(/\\u003c/gi, '<')
+      .replace(/\\u003e/gi, '>')
+      .replace(/\\\//g, '/')
+      .replace(/\\n/g, ' ')
+      .replace(/\\"/g, '"');
+
+  const extractCandidateUrlsFromText = (rawText: string): string[] => {
+    const text = decodeHtmlEntities(unescapeJsonSnippet(rawText));
+    const found: string[] = [];
+    const seen = new Set<string>();
+
+    const addUrl = (candidate: string) => {
+      const cleaned = candidate.trim().replace(/[),.;:!?\]'"}>]+$/g, '');
+      if (!cleaned) return;
+      const withScheme = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+      const unwrapped = unwrapRedirectUrl(withScheme);
+      if (unwrapped.length < 10 || unwrapped.length > 350) return;
+      if (!isCandidateGameHost(unwrapped)) return;
+      const key = normalizeUrlKey(unwrapped);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      found.push(unwrapped);
+    };
+
+    const fullRe = /https?:\/\/[^\s<>"'`\\)]+/gi;
+    let m: RegExpExecArray | null;
+    while ((m = fullRe.exec(text)) && found.length < 40) {
+      addUrl(m[0]);
+    }
+
+    // Catch bare game URLs mentioned without https:// (e.g. "Play at mygame.itch.io" or "play.example.com")
+    const bareRe =
+      /\b((?:[a-z0-9-]+\.)+(?:itch\.io|vercel\.app|netlify\.app|github\.io|pages\.dev|glitch\.me|replit\.app|lovable\.app|web\.app|firebaseapp\.com|poki\.com|crazygames\.com)(?:\/[^\s<>"'`\\)]*)?)/gi;
+    while ((m = bareRe.exec(text)) && found.length < 40) {
+      addUrl(m[1]);
+    }
+
+    return found.sort((a, b) => scoreGameUrl(b) - scoreGameUrl(a));
+  };
+
+  const extractJsonObjectAfterMarker = (source: string, marker: string): Record<string, unknown> | null => {
+    const idx = source.indexOf(marker);
+    if (idx === -1) return null;
+    const start = source.indexOf('{', idx + marker.length);
+    if (start === -1) return null;
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+    const maxEnd = Math.min(source.length, start + 600_000);
+    for (let i = start; i < maxEnd; i++) {
+      const ch = source[i];
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (ch === '\\' && inString) {
+        escape = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+      if (inString) continue;
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          try {
+            return JSON.parse(source.slice(start, i + 1)) as Record<string, unknown>;
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  const cleanSocialTitle = (raw: string | undefined, platform: 'YouTube' | 'Instagram'): string => {
+    const s = stripTags(raw ?? '').trim();
+    if (!s) return '';
+    if (platform === 'Instagram') {
+      if (/^(log\s*in|instagram|create an account|sign up)/i.test(s)) return '';
+      if (/^instagram\s*[•·-]/i.test(s)) return '';
+    }
+    if (platform === 'YouTube') {
+      if (/^(youtube|before you continue to youtube)$/i.test(s)) return '';
+      return s.replace(/\s*-\s*YouTube$/i, '').trim();
+    }
+    return s;
+  };
+
+  const extractYouTubeContext = async (videoId: string) => {
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`;
+    let title = '';
+    let author = '';
+    let description = '';
+    let thumbnailUrl: string | undefined;
+    let keywords: string[] = [];
+    const rawUrls: string[] = [];
+
+    const [oembedRes, pageRes] = await Promise.allSettled([
+      safeFetchHtmlWithHeaders(
+        oembedUrl,
+        { 'User-Agent': BROWSER_UA, Accept: 'application/json' },
+        64_000,
+        7000
+      ),
+      safeFetchHtmlWithHeaders(
+        watchUrl,
+        {
+          'User-Agent': BROWSER_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+          Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999;',
+        },
+        MAX_FETCH_BYTES,
+        9000
+      ),
+    ]);
+
+    if (oembedRes.status === 'fulfilled') {
+      const data = safeParseJson<{
+        title?: string;
+        author_name?: string;
+        thumbnail_url?: string;
+      }>(oembedRes.value.html);
+      if (data) {
+        if (data.title) title = cleanSocialTitle(data.title, 'YouTube');
+        if (data.author_name) author = stripTags(data.author_name).slice(0, 60);
+        if (data.thumbnail_url) thumbnailUrl = resolveSafeHttpUrl(data.thumbnail_url, watchUrl, 500);
+      }
+    }
+
+    if (pageRes.status === 'fulfilled') {
+      const html = pageRes.value.html;
+      const playerObj =
+        extractJsonObjectAfterMarker(html, 'var ytInitialPlayerResponse =') ??
+        extractJsonObjectAfterMarker(html, 'window["ytInitialPlayerResponse"] =') ??
+        extractJsonObjectAfterMarker(html, 'ytInitialPlayerResponse =');
+
+      const vd = (playerObj?.videoDetails ?? null) as
+        | {
+            title?: string;
+            author?: string;
+            shortDescription?: string;
+            keywords?: string[];
+            thumbnail?: { thumbnails?: Array<{ url?: string; width?: number }> };
+          }
+        | null;
+
+      if (vd) {
+        if (!title && typeof vd.title === 'string') title = cleanSocialTitle(vd.title, 'YouTube');
+        if (!author && typeof vd.author === 'string') author = stripTags(vd.author).slice(0, 60);
+        if (typeof vd.shortDescription === 'string') description = vd.shortDescription;
+        if (Array.isArray(vd.keywords)) {
+          keywords = vd.keywords.filter((k): k is string => typeof k === 'string').slice(0, 12);
+        }
+        const thumbs = vd.thumbnail?.thumbnails;
+        if (!thumbnailUrl && Array.isArray(thumbs) && thumbs.length > 0) {
+          const sorted = [...thumbs].sort((a, b) => (b.width ?? 0) - (a.width ?? 0));
+          thumbnailUrl = resolveSafeHttpUrl(sorted[0]?.url, watchUrl, 500);
+        }
+      }
+
+      if (!title) {
+        title = cleanSocialTitle(
+          extractMeta(html, 'property', 'og:title') ??
+            extractMeta(html, 'name', 'title') ??
+            html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1],
+          'YouTube'
+        );
+      }
+      if (!description) {
+        description =
+          extractMeta(html, 'property', 'og:description') ??
+          extractMeta(html, 'name', 'description') ??
+          '';
+      }
+      if (!thumbnailUrl) {
+        thumbnailUrl = resolveSafeHttpUrl(
+          extractMeta(html, 'property', 'og:image') ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          watchUrl,
+          500
+        );
+      }
+
+      if (description) rawUrls.push(...extractCandidateUrlsFromText(description));
+
+      // Extract any YouTube redirect links embedded anywhere in the initial page payload
+      const redirectMatches = html.match(/https?:\/\/(?:www\.)?youtube\.com\/redirect\?[^"'\\\s<>]+/gi) ?? [];
+      for (const rm of redirectMatches.slice(0, 25)) {
+        const clean = decodeHtmlEntities(unescapeJsonSnippet(rm));
+        const target = unwrapRedirectUrl(clean);
+        if (isCandidateGameHost(target)) rawUrls.push(target);
+      }
+    }
+
+    if (!thumbnailUrl) {
+      thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    }
+
+    const seen = new Set<string>();
+    const candidateUrls = rawUrls
+      .filter((u) => {
+        const k = normalizeUrlKey(u);
+        if (!k || seen.has(k) || !isCandidateGameHost(u)) return false;
+        seen.add(k);
+        return true;
+      })
+      .sort((a, b) => scoreGameUrl(b) - scoreGameUrl(a))
+      .slice(0, 12);
+
+    return {
+      platform: 'YouTube' as const,
+      sourceUrl: watchUrl,
+      title,
+      author,
+      description: description.slice(0, 3000),
+      thumbnailUrl,
+      keywords,
+      candidateUrls,
+    };
+  };
+
+  const extractInstagramContext = async (info: {
+    kind: 'reel' | 'p' | 'tv';
+    code: string;
+    canonicalUrl: string;
+  }) => {
+    let title = '';
+    let author = '';
+    let description = '';
+    let thumbnailUrl: string | undefined;
+    const rawUrls: string[] = [];
+
+    const embedUrl = `https://www.instagram.com/${info.kind === 'reel' ? 'reel' : 'p'}/${info.code}/embed/captioned/`;
+    const [ogRes, embedRes] = await Promise.allSettled([
+      safeFetchHtmlWithHeaders(
+        info.canonicalUrl,
+        {
+          'User-Agent': SOCIAL_PREVIEW_UA,
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        MAX_FETCH_BYTES,
+        9000
+      ),
+      safeFetchHtmlWithHeaders(
+        embedUrl,
+        {
+          'User-Agent': BROWSER_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        MAX_FETCH_BYTES,
+        9000
+      ),
+    ]);
+
+    if (ogRes.status === 'fulfilled') {
+      const html = ogRes.value.html;
+      const ogTitle = cleanSocialTitle(extractMeta(html, 'property', 'og:title'), 'Instagram');
+      const ogDesc = decodeHtmlEntities(extractMeta(html, 'property', 'og:description') ?? '').trim();
+      const ogImg = resolveSafeHttpUrl(extractMeta(html, 'property', 'og:image'), info.canonicalUrl, 500);
+      if (ogTitle) title = ogTitle;
+      if (ogDesc && !/create an account or log in to instagram/i.test(ogDesc)) {
+        description = ogDesc;
+      }
+      if (ogImg) thumbnailUrl = ogImg;
+
+      const userMatch = (ogTitle || ogDesc).match(/@([a-zA-Z0-9._]{2,30})/);
+      if (userMatch?.[1]) author = userMatch[1];
+
+      if (ogDesc) rawUrls.push(...extractCandidateUrlsFromText(ogDesc));
+      const captionMatches = html.match(/"caption"\s*:\s*\{\s*"text"\s*:\s*"((?:\\.|[^"\\]){4,1200})"/gi) ?? [];
+      for (const cm of captionMatches.slice(0, 3)) {
+        const inner = cm.match(/"text"\s*:\s*"((?:\\.|[^"\\]){4,1200})"/i)?.[1];
+        if (inner) {
+          const decoded = unescapeJsonSnippet(inner);
+          if (decoded.length > description.length) description = decoded;
+          rawUrls.push(...extractCandidateUrlsFromText(decoded));
+        }
+      }
+    }
+
+    if (embedRes.status === 'fulfilled') {
+      const html = embedRes.value.html;
+      const captionBlock = html.match(/class=["'][^"']*Caption["'][^>]*>([\s\S]{0,6000}?)<\/div>/i)?.[1];
+      if (captionBlock) {
+        const cleanCap = stripTags(captionBlock).slice(0, 2000);
+        if (cleanCap.length > description.length) description = cleanCap;
+        rawUrls.push(...extractCandidateUrlsFromText(captionBlock));
+      }
+      const imgMatch =
+        html.match(/class=["'][^"']*EmbeddedMediaImage["'][^>]*src=["']([^"']+)["']/i)?.[1] ??
+        html.match(/<img[^>]*src=["'](https:\/\/[^"']*(?:cdninstagram|fbcdn)[^"']*)["']/i)?.[1];
+      if (!thumbnailUrl && imgMatch) {
+        thumbnailUrl = resolveSafeHttpUrl(decodeHtmlEntities(imgMatch), info.canonicalUrl, 500);
+      }
+      const authorMatch =
+        html.match(/class=["'][^"']*UsernameText["'][^>]*>([^<]+)</i)?.[1] ??
+        html.match(/class=["'][^"']*HoverCardStatus["'][^>]*>([^<]+)</i)?.[1];
+      if (!author && authorMatch) author = stripTags(authorMatch).slice(0, 60);
+
+      // Extract external links wrapped by l.instagram.com
+      const lInstaMatches = html.match(/https?:\/\/l\.instagram\.com\/\?[^"'\\\s<>]+/gi) ?? [];
+      for (const lm of lInstaMatches.slice(0, 20)) {
+        const unwrapped = unwrapRedirectUrl(decodeHtmlEntities(lm));
+        if (isCandidateGameHost(unwrapped)) rawUrls.push(unwrapped);
+      }
+    }
+
+    // If description is rich but title is generic/empty, craft a concise title clue from the first line
+    if ((!title || /on instagram:/i.test(title)) && description) {
+      const quoted = description.match(/:\s*["“]([^"”]{3,120})["”]/);
+      if (quoted?.[1]) title = quoted[1].trim();
+    }
+
+    const seen = new Set<string>();
+    const candidateUrls = rawUrls
+      .filter((u) => {
+        const k = normalizeUrlKey(u);
+        if (!k || seen.has(k) || !isCandidateGameHost(u)) return false;
+        seen.add(k);
+        return true;
+      })
+      .sort((a, b) => scoreGameUrl(b) - scoreGameUrl(a))
+      .slice(0, 12);
+
+    return {
+      platform: 'Instagram' as const,
+      sourceUrl: info.canonicalUrl,
+      code: info.code,
+      title: title.slice(0, 160),
+      author,
+      description: description.slice(0, 3000),
+      thumbnailUrl,
+      keywords: [] as string[],
+      candidateUrls,
+    };
+  };
+
+  const extractYouTubeChannelContext = async (info: {
+    canonicalUrl: string;
+    channelId?: string;
+    handle?: string;
+  }) => {
+    let channelId = info.channelId || '';
+    let title = '';
+    let author = info.handle || '';
+    let description = '';
+    let thumbnailUrl: string | undefined;
+    const rawUrls: string[] = [];
+    const bioHubUrls: string[] = [];
+    const recentVideoTitles: string[] = [];
+
+    const headers = {
+      'User-Agent': BROWSER_UA,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9',
+      Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999;',
+    };
+
+    const [mainRes, aboutRes] = await Promise.allSettled([
+      safeFetchHtmlWithHeaders(info.canonicalUrl, headers, MAX_FETCH_BYTES, 9000),
+      safeFetchHtmlWithHeaders(`${info.canonicalUrl.replace(/\/+$/, '')}/about`, headers, MAX_FETCH_BYTES, 9000),
+    ]);
+
+    const pages = [
+      mainRes.status === 'fulfilled' ? mainRes.value.html : '',
+      aboutRes.status === 'fulfilled' ? aboutRes.value.html : '',
+    ].filter(Boolean);
+
+    for (const html of pages) {
+      if (!channelId) {
+        const cid =
+          html.match(/"externalId"\s*:\s*"(UC[a-zA-Z0-9_-]{18,})"/)?.[1] ??
+          html.match(/"channelId"\s*:\s*"(UC[a-zA-Z0-9_-]{18,})"/)?.[1] ??
+          html.match(/https?:\/\/www\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{18,})/)?.[1];
+        if (cid) channelId = cid;
+      }
+      if (!title) {
+        title = cleanSocialTitle(
+          extractMeta(html, 'property', 'og:title') ??
+            extractMeta(html, 'name', 'title') ??
+            html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1],
+          'YouTube'
+        );
+      }
+      if (!description) {
+        const d =
+          extractMeta(html, 'property', 'og:description') ??
+          extractMeta(html, 'name', 'description') ??
+          '';
+        if (d) description = decodeHtmlEntities(d);
+      }
+      if (!thumbnailUrl) {
+        thumbnailUrl = resolveSafeHttpUrl(
+          extractMeta(html, 'property', 'og:image'),
+          info.canonicalUrl,
+          500
+        );
+      }
+
+      // Extract external links from YouTube redirect params & channel metadata JSON
+      const redirectMatches = html.match(/https?:\/\/(?:www\.)?youtube\.com\/redirect\?[^"'\\\s<>]+/gi) ?? [];
+      for (const rm of redirectMatches.slice(0, 40)) {
+        const target = unwrapRedirectUrl(decodeHtmlEntities(unescapeJsonSnippet(rm)));
+        if (isBioLinkHubUrl(target)) bioHubUrls.push(target);
+        else if (isCandidateGameHost(target)) rawUrls.push(target);
+      }
+
+      const decoded = unescapeJsonSnippet(html);
+      const extLinkMatches =
+        decoded.match(/"channelExternalLinkViewModel"[\s\S]{0,600}?"url"\s*:\s*"(https?:\/\/[^"]+)"/gi) ?? [];
+      for (const em of extLinkMatches.slice(0, 20)) {
+        const inner = em.match(/"url"\s*:\s*"(https?:\/\/[^"]+)"/i)?.[1];
+        if (!inner) continue;
+        const target = unwrapRedirectUrl(decodeHtmlEntities(inner));
+        if (isBioLinkHubUrl(target)) bioHubUrls.push(target);
+        else if (isCandidateGameHost(target)) rawUrls.push(target);
+      }
+
+      if (description) {
+        rawUrls.push(...extractCandidateUrlsFromText(description));
+        bioHubUrls.push(...extractBioHubLinksFromText(description));
+      }
+    }
+
+    // Fetch public YouTube channel RSS feed for recent video descriptions (often contain direct game links!)
+    if (channelId) {
+      try {
+        const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
+        const rss = await safeFetchHtmlWithHeaders(
+          rssUrl,
+          { 'User-Agent': BROWSER_UA, Accept: 'application/atom+xml,application/xml,text/xml' },
+          300_000,
+          8000
+        );
+        const entryMatches = rss.html.match(/<entry>[\s\S]*?<\/entry>/gi) ?? [];
+        for (const entry of entryMatches.slice(0, 15)) {
+          const vt = stripTags(entry.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '').trim();
+          const vd = decodeHtmlEntities(entry.match(/<media:description>([\s\S]*?)<\/media:description>/i)?.[1] ?? '');
+          if (vt) recentVideoTitles.push(vt);
+          if (vd) {
+            rawUrls.push(...extractCandidateUrlsFromText(vd));
+            bioHubUrls.push(...extractBioHubLinksFromText(vd));
+          }
+          if (!thumbnailUrl) {
+            const thumb = entry.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i)?.[1];
+            if (thumb) thumbnailUrl = resolveSafeHttpUrl(thumb, info.canonicalUrl, 500);
+          }
+        }
+        if (!title) {
+          title = stripTags(rss.html.match(/<author>\s*<name>([\s\S]*?)<\/name>/i)?.[1] ?? '').trim();
+        }
+      } catch {
+        // Ignore RSS failure
+      }
+    }
+
+    // Expand any link-in-bio hubs (linktr.ee, beacons.ai, stan.store, etc.) to pull real game URLs
+    if (bioHubUrls.length > 0) {
+      rawUrls.push(...(await expandBioLinkHubs(bioHubUrls)));
+    }
+
+    const seen = new Set<string>();
+    const candidateUrls = rawUrls
+      .filter((u) => {
+        const k = normalizeUrlKey(u);
+        if (!k || seen.has(k) || !isCandidateGameHost(u)) return false;
+        seen.add(k);
+        return true;
+      })
+      .sort((a, b) => scoreGameUrl(b) - scoreGameUrl(a))
+      .slice(0, 14);
+
+    if (title && !author) author = title.slice(0, 60);
+
+    return {
+      platform: 'YouTube' as const,
+      sourceUrl: info.canonicalUrl,
+      title,
+      author,
+      description: [description, recentVideoTitles.length ? `Recent videos: ${recentVideoTitles.slice(0, 8).join(' | ')}` : '']
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 3000),
+      thumbnailUrl,
+      keywords: recentVideoTitles.slice(0, 8),
+      candidateUrls,
+    };
+  };
+
+  const extractInstagramProfileContext = async (info: {
+    username: string;
+    canonicalUrl: string;
+  }) => {
+    let title = '';
+    const author = info.username;
+    let description = '';
+    let thumbnailUrl: string | undefined;
+    const rawUrls: string[] = [];
+    const bioHubUrls: string[] = [];
+
+    const [ogRes, webRes] = await Promise.allSettled([
+      safeFetchHtmlWithHeaders(
+        info.canonicalUrl,
+        {
+          'User-Agent': SOCIAL_PREVIEW_UA,
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        MAX_FETCH_BYTES,
+        9000
+      ),
+      safeFetchHtmlWithHeaders(
+        info.canonicalUrl,
+        {
+          'User-Agent': BROWSER_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        MAX_FETCH_BYTES,
+        9000
+      ),
+    ]);
+
+    for (const r of [ogRes, webRes]) {
+      if (r.status !== 'fulfilled') continue;
+      const html = r.value.html;
+      if (!title) {
+        const ogTitle = cleanSocialTitle(extractMeta(html, 'property', 'og:title'), 'Instagram');
+        if (ogTitle) title = ogTitle;
+      }
+      const ogDesc = decodeHtmlEntities(extractMeta(html, 'property', 'og:description') ?? '').trim();
+      if (ogDesc && !/create an account or log in to instagram/i.test(ogDesc)) {
+        if (ogDesc.length > description.length) description = ogDesc;
+        rawUrls.push(...extractCandidateUrlsFromText(ogDesc));
+        bioHubUrls.push(...extractBioHubLinksFromText(ogDesc));
+      }
+      if (!thumbnailUrl) {
+        thumbnailUrl = resolveSafeHttpUrl(extractMeta(html, 'property', 'og:image'), info.canonicalUrl, 500);
+      }
+
+      // Extract biography & external_url / bio_links JSON fields when present
+      const decoded = unescapeJsonSnippet(html);
+      const bioMatch = decoded.match(/"biography"\s*:\s*"((?:\\.|[^"\\]){3,800})"/i)?.[1];
+      if (bioMatch) {
+        const cleanBio = unescapeJsonSnippet(bioMatch);
+        if (cleanBio.length > description.length) description = cleanBio;
+        rawUrls.push(...extractCandidateUrlsFromText(cleanBio));
+        bioHubUrls.push(...extractBioHubLinksFromText(cleanBio));
+      }
+
+      const extMatches = decoded.match(/"(?:external_url|url)"\s*:\s*"(https?:\/\/[^"]+)"/gi) ?? [];
+      for (const em of extMatches.slice(0, 30)) {
+        const inner = em.match(/"(https?:\/\/[^"]+)"/i)?.[1];
+        if (!inner) continue;
+        const target = unwrapRedirectUrl(decodeHtmlEntities(inner));
+        if (isBioLinkHubUrl(target)) bioHubUrls.push(target);
+        else if (isCandidateGameHost(target)) rawUrls.push(target);
+      }
+
+      const lInstaMatches = html.match(/https?:\/\/l\.instagram\.com\/\?[^"'\\\s<>]+/gi) ?? [];
+      for (const lm of lInstaMatches.slice(0, 25)) {
+        const unwrapped = unwrapRedirectUrl(decodeHtmlEntities(lm));
+        if (isBioLinkHubUrl(unwrapped)) bioHubUrls.push(unwrapped);
+        else if (isCandidateGameHost(unwrapped)) rawUrls.push(unwrapped);
+      }
+    }
+
+    // Expand any bio-link hubs (linktr.ee, beacons.ai, stan.store, etc.)
+    if (bioHubUrls.length > 0) {
+      rawUrls.push(...(await expandBioLinkHubs(bioHubUrls)));
+    }
+
+    const seen = new Set<string>();
+    const candidateUrls = rawUrls
+      .filter((u) => {
+        const k = normalizeUrlKey(u);
+        if (!k || seen.has(k) || !isCandidateGameHost(u)) return false;
+        seen.add(k);
+        return true;
+      })
+      .sort((a, b) => scoreGameUrl(b) - scoreGameUrl(a))
+      .slice(0, 14);
+
+    return {
+      platform: 'Instagram' as const,
+      sourceUrl: info.canonicalUrl,
+      title: title || `@${info.username}`,
+      author,
+      description: description.slice(0, 3000),
+      thumbnailUrl,
+      keywords: [info.username] as string[],
+      candidateUrls,
+    };
+  };
+
+  const findGameUrlsWithGeminiSearch = async (ctx: {
+    platform: 'YouTube' | 'Instagram';
+    sourceUrl: string;
+    title?: string;
+    author?: string;
+    description?: string;
+    keywords?: string[];
+  }): Promise<string[]> => {
+    if (!aiClient) return [];
+    const hasClues = Boolean(ctx.title?.trim() || ctx.description?.trim() || ctx.author?.trim());
+    const prompt = hasClues
+      ? `Find the exact official playable browser/web game URL(s) created or showcased by this ${ctx.platform} channel/post/video.\n` +
+        `Source link: ${ctx.sourceUrl}\n` +
+        (ctx.title ? `Title/Channel: ${ctx.title}\n` : '') +
+        (ctx.author ? `Creator/Handle: ${ctx.author}\n` : '') +
+        (ctx.description ? `Description/Bio/Caption: ${ctx.description.slice(0, 1400)}\n` : '') +
+        (ctx.keywords?.length ? `Keywords: ${ctx.keywords.join(', ')}\n` : '') +
+        `Search the web for the real playable online/browser game URL(s) (e.g., official game website, itch.io, Poki, CrazyGames, vercel.app, netlify.app, github.io, quenq.com). ` +
+        `NEVER return YouTube, YouTube Music, Instagram, Threads (threads.com/threads.net), Meta, Facebook, Muse, Spotify, TikTok, Reddit, or app-store links.`
+      : `Look up this ${ctx.platform} link and identify the playable browser/web game(s) it showcases, then find their real playable web game URLs:\n${ctx.sourceUrl}\n` +
+        `NEVER return YouTube, Music, Instagram, Threads, Meta, Facebook, Muse, Spotify, TikTok, or social media links—only playable game webpage URLs.`;
+
+    try {
+      const interaction = await aiClient.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        tools: [{ type: 'google_search' }],
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const citedUrls: string[] = [];
+      for (const step of interaction.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'text') {
+              for (const ann of block.annotations ?? []) {
+                if (ann.type === 'url_citation' && ann.url && isCandidateGameHost(ann.url)) {
+                  citedUrls.push(ann.url);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const citedSet = new Set(citedUrls.map((u) => normalizeUrlKey(u)));
+      const textUrls = extractCandidateUrlsFromText(interaction.output_text ?? '').filter((u) =>
+        citedSet.has(normalizeUrlKey(u))
+      );
+
+      const seen = new Set<string>();
+      const combined = [...textUrls, ...citedUrls]
+        .filter((u) => {
+          const k = normalizeUrlKey(u);
+          if (!k || seen.has(k) || !isCandidateGameHost(u)) return false;
+          seen.add(k);
+          return true;
+        })
+        .sort((a, b) => scoreGameUrl(b) - scoreGameUrl(a));
+
+      return combined.slice(0, 8);
+    } catch (err) {
+      console.error('Gemini grounded social game lookup failed:', err instanceof Error ? err.message : err);
+      return [];
+    }
+  };
+
+  const buildItemsFromVerifiedUrls = async (
+    candidateUrls: string[],
+    fallbackThumb?: string
+  ): Promise<ExtractedCatalogItem[]> => {
+    const unique = Array.from(new Set(candidateUrls)).slice(0, 8);
+    const checks = await Promise.all(
+      unique.map(async (u) => ({ url: u, check: await inspectPlayableGameUrl(u) }))
+    );
+    const playable = checks
+      .filter((c) => c.check.playable && isCandidateGameHost(c.check.finalUrl))
+      .slice(0, 8);
+    if (playable.length === 0) return [];
+
+    const fetched = await Promise.allSettled(
+      playable.map(async (entry) => {
+        const { html, finalUrl } = await safeFetchHtmlWithHeaders(
+          entry.check.finalUrl,
+          {
+            'User-Agent': BROWSER_UA,
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          MAX_FETCH_BYTES,
+          8000
+        );
+        if (!isCandidateGameHost(finalUrl)) {
+          throw new Error('Redirected to non-game host');
+        }
+        const signals = extractSinglePageSignals(html, finalUrl);
+        if (NON_GAME_SOCIAL_TITLE_RE.test((signals.title || '').trim())) {
+          throw new Error('Non-game social page');
+        }
+        if (!signals.imageUrl && entry.check.ogImage) {
+          signals.imageUrl = entry.check.ogImage;
+        }
+        const { item } = await enrichSingleWithGemini(
+          signals,
+          playable.length === 1 ? { minWords: 400, maxWords: 500 } : { minWords: 60, maxWords: 120 }
+        );
+        if (NON_GAME_SOCIAL_TITLE_RE.test((item.title || '').trim())) {
+          throw new Error('Non-game social title');
+        }
+        const imageUrl =
+          item.imageUrl ||
+          entry.check.ogImage ||
+          fallbackThumb ||
+          (await captureScreenshotUrl(finalUrl));
+        return {
+          ...item,
+          category: 'Game' as ProjectCategory,
+          websiteUrl: finalUrl.slice(0, 300),
+          ...(imageUrl ? { imageUrl } : {}),
+        } satisfies ExtractedCatalogItem;
+      })
+    );
+
+    const results: ExtractedCatalogItem[] = [];
+    for (const r of fetched) {
+      if (r.status === 'fulfilled' && r.value.title?.trim()) {
+        results.push(r.value);
+      }
+    }
+    return results;
+  };
+
+  app.post('/api/submit/fetch-link', requireVerifiedUser, async (req: AuthedRequest, res: Response) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+      if (!rawUrl.trim()) {
+        res.status(400).json({ error: 'Please paste a game, app, or website link.' });
+        return;
+      }
+
+      const normalizedInput = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
+      await assertSafePublicUrl(normalizedInput);
+
+      // 1. Dedicated YouTube handler: extract description/redirect links + grounded Search fallback
+      const ytVideoId = parseYouTubeVideoId(normalizedInput);
+      if (ytVideoId) {
+        const ytCtx = await extractYouTubeContext(ytVideoId);
+        let items =
+          ytCtx.candidateUrls.length > 0
+            ? await buildItemsFromVerifiedUrls(ytCtx.candidateUrls, ytCtx.thumbnailUrl)
+            : [];
+
+        if (items.length === 0) {
+          const searchUrls = await findGameUrlsWithGeminiSearch(ytCtx);
+          if (searchUrls.length > 0) {
+            items = await buildItemsFromVerifiedUrls(searchUrls, ytCtx.thumbnailUrl);
+          }
+        }
+
+        if (items.length > 0) {
+          if (items.length === 1) {
+            res.json({ mode: 'single', sourceUrl: ytCtx.sourceUrl, item: items[0] });
+          } else {
+            res.json({ mode: 'directory', sourceUrl: ytCtx.sourceUrl, items });
+          }
+          return;
+        }
+
+        res.status(400).json({
+          error: ytCtx.title
+            ? `Found "${ytCtx.title}" on YouTube, but no playable web game link was found in the video description.`
+            : 'No playable web game link was found in that YouTube link. Try pasting the game URL directly.',
+        });
+        return;
+      }
+
+      // 1b. Dedicated YouTube Channel handler (@handle, /channel/UC..., /c/..., /user/...)
+      const ytChannel = parseYouTubeChannel(normalizedInput);
+      if (ytChannel) {
+        const chCtx = await extractYouTubeChannelContext(ytChannel);
+        let items =
+          chCtx.candidateUrls.length > 0
+            ? await buildItemsFromVerifiedUrls(chCtx.candidateUrls, chCtx.thumbnailUrl)
+            : [];
+
+        if (items.length === 0) {
+          const searchUrls = await findGameUrlsWithGeminiSearch(chCtx);
+          if (searchUrls.length > 0) {
+            items = await buildItemsFromVerifiedUrls(searchUrls, chCtx.thumbnailUrl);
+          }
+        }
+
+        if (items.length > 0) {
+          if (items.length === 1) {
+            res.json({ mode: 'single', sourceUrl: chCtx.sourceUrl, item: items[0] });
+          } else {
+            res.json({ mode: 'directory', sourceUrl: chCtx.sourceUrl, items });
+          }
+          return;
+        }
+
+        res.status(400).json({
+          error: chCtx.title
+            ? `Checked "${chCtx.title}" on YouTube, but no playable web game links were found in the channel bio or recent video descriptions. Try pasting a direct game link.`
+            : 'No playable web game links were found on that YouTube channel. Try pasting a specific video or direct game link.',
+        });
+        return;
+      }
+
+      // 2. Dedicated Instagram Post/Reel handler: OpenGraph + public embed caption + bio-link expansion + grounded Search fallback
+      const igInfo = parseInstagramPost(normalizedInput);
+      if (igInfo) {
+        const igCtx = await extractInstagramContext(igInfo);
+        const hubLinks = extractBioHubLinksFromText(igCtx.description);
+        const extraUrls = hubLinks.length > 0 ? await expandBioLinkHubs(hubLinks) : [];
+        const allCandidates = [...igCtx.candidateUrls, ...extraUrls].filter((u) => isCandidateGameHost(u));
+        let items =
+          allCandidates.length > 0
+            ? await buildItemsFromVerifiedUrls(allCandidates, igCtx.thumbnailUrl)
+            : [];
+
+        if (items.length === 0) {
+          const searchUrls = await findGameUrlsWithGeminiSearch(igCtx);
+          if (searchUrls.length > 0) {
+            items = await buildItemsFromVerifiedUrls(searchUrls, igCtx.thumbnailUrl);
+          }
+        }
+
+        if (items.length > 0) {
+          if (items.length === 1) {
+            res.json({ mode: 'single', sourceUrl: igCtx.sourceUrl, item: items[0] });
+          } else {
+            res.json({ mode: 'directory', sourceUrl: igCtx.sourceUrl, items });
+          }
+          return;
+        }
+
+        res.status(400).json({
+          error: igCtx.title || igCtx.description
+            ? 'Read that Instagram post, but no playable web game link was found. Try pasting the game URL directly.'
+            : 'Instagram hid that post caption and no matching web game was found. Try pasting the game URL directly.',
+        });
+        return;
+      }
+
+      // 2b. Dedicated Instagram Profile/Channel handler (instagram.com/username/)
+      const igProfile = parseInstagramProfile(normalizedInput);
+      if (igProfile) {
+        const pCtx = await extractInstagramProfileContext(igProfile);
+        let items =
+          pCtx.candidateUrls.length > 0
+            ? await buildItemsFromVerifiedUrls(pCtx.candidateUrls, pCtx.thumbnailUrl)
+            : [];
+
+        if (items.length === 0) {
+          const searchUrls = await findGameUrlsWithGeminiSearch(pCtx);
+          if (searchUrls.length > 0) {
+            items = await buildItemsFromVerifiedUrls(searchUrls, pCtx.thumbnailUrl);
+          }
+        }
+
+        if (items.length > 0) {
+          if (items.length === 1) {
+            res.json({ mode: 'single', sourceUrl: pCtx.sourceUrl, item: items[0] });
+          } else {
+            res.json({ mode: 'directory', sourceUrl: pCtx.sourceUrl, items });
+          }
+          return;
+        }
+
+        res.status(400).json({
+          error: `Checked @${igProfile.username} on Instagram, but Instagram did not expose any playable web game links. Paste the creator's link-in-bio or game URL directly.`,
+        });
+        return;
+      }
+
+      // 2c. Direct Link-in-Bio Hub handler (linktr.ee, beacons.ai, stan.store, etc.)
+      if (isBioLinkHubUrl(normalizedInput)) {
+        const bioUrls = await expandBioLinkHubs([normalizedInput]);
+        const filtered = bioUrls.filter((u) => isCandidateGameHost(u));
+        const items = filtered.length > 0 ? await buildItemsFromVerifiedUrls(filtered) : [];
+        if (items.length > 0) {
+          if (items.length === 1) {
+            res.json({ mode: 'single', sourceUrl: normalizedInput, item: items[0] });
+          } else {
+            res.json({ mode: 'directory', sourceUrl: normalizedInput, items });
+          }
+          return;
+        }
+        res.status(400).json({
+          error: 'No playable web game links were found on that bio link page.',
+        });
+        return;
+      }
+
+      // 3. Standard game / website / directory handler (strictly excludes Threads, Meta, Music, and social hosts)
+      if (!isCandidateGameHost(normalizedInput)) {
+        res.status(400).json({
+          error:
+            'That link points to a social or media platform, not a playable web game. Paste a game URL, link-in-bio, YouTube video/channel, or Instagram post/profile.',
+        });
+        return;
+      }
+
+      const { html, finalUrl } = await safeFetchHtml(normalizedInput);
+      if (!isCandidateGameHost(finalUrl)) {
+        res.status(400).json({
+          error:
+            'That link redirected to a social or media platform instead of a playable web game. Paste the direct game URL instead.',
+        });
+        return;
+      }
+
+      const sourceKey = normalizeUrlKey(finalUrl);
+      const allCandidates = extractSiteCandidates(html, finalUrl).filter(
+        (c) => normalizeUrlKey(c.websiteUrl) !== sourceKey && isCandidateGameHost(c.websiteUrl)
+      );
+
+      // Multi-game website / directory mode: discover all games and verify each link is a real playable page
+      if (allCandidates.length >= 2) {
+        const { items, warning } = await enrichCrawlWithGemini(allCandidates, finalUrl);
+        const checks = await Promise.all(
+          items.map(async (item) => ({
+            item,
+            check: await inspectPlayableGameUrl(item.websiteUrl),
+          }))
+        );
+        const workingItems = checks
+          .filter(
+            (c) =>
+              c.check.playable &&
+              isCandidateGameHost(c.check.finalUrl) &&
+              !NON_GAME_SOCIAL_TITLE_RE.test((c.item.title || '').trim())
+          )
+          .map((c) => ({
+            ...c.item,
+            websiteUrl: c.check.finalUrl.slice(0, 300),
+            ...(c.item.imageUrl
+              ? { imageUrl: c.item.imageUrl }
+              : c.check.ogImage
+                ? { imageUrl: c.check.ogImage }
+                : {}),
+          }));
+        const skippedBrokenCount = checks.length - workingItems.length;
+
+        if (workingItems.length > 0) {
+          res.json({
+            mode: 'directory',
+            sourceUrl: finalUrl,
+            items: workingItems,
+            checkedCount: checks.length,
+            skippedBrokenCount,
+            ...(warning ? { warning } : {}),
+          });
+          return;
+        }
+      }
+
+      // Single game / app page mode: extract details + 400-500 word prompt + screenshot
+      const signals = extractSinglePageSignals(html, finalUrl);
+      const screenshotPromise = signals.imageUrl
+        ? Promise.resolve(signals.imageUrl)
+        : captureScreenshotUrl(finalUrl);
+      const [enrichResult, resolvedImageUrl] = await Promise.all([
+        enrichSingleWithGemini(signals, { minWords: 400, maxWords: 500 }),
+        screenshotPromise,
+      ]);
+      if (NON_GAME_SOCIAL_TITLE_RE.test((enrichResult.item.title || '').trim())) {
+        res.status(400).json({
+          error:
+            'No playable web game was found at that link. Try pasting the direct game URL instead.',
+        });
+        return;
+      }
+      const finalItem: ExtractedCatalogItem = {
+        ...enrichResult.item,
+        ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+      };
+      res.json({
+        mode: 'single',
+        sourceUrl: finalUrl,
+        item: finalItem,
+        ...(enrichResult.warning ? { warning: enrichResult.warning } : {}),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not fetch details from that link.',
+      });
+    }
+  });
+
   app.post('/api/admin/extract-url', requireVerifiedOwner, async (req: AuthedRequest, res: Response) => {
     try {
       const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
@@ -876,8 +2499,18 @@ async function startServer() {
       }
       const { html, finalUrl } = await safeFetchHtml(rawUrl);
       const signals = extractSinglePageSignals(html, finalUrl);
-      const { item, warning } = await enrichSingleWithGemini(signals);
-      res.json({ item, ...(warning ? { warning } : {}) });
+      const screenshotPromise = signals.imageUrl
+        ? Promise.resolve(signals.imageUrl)
+        : captureScreenshotUrl(finalUrl);
+      const [enrichResult, resolvedImageUrl] = await Promise.all([
+        enrichSingleWithGemini(signals, { minWords: 400, maxWords: 500 }),
+        screenshotPromise,
+      ]);
+      const finalItem: ExtractedCatalogItem = {
+        ...enrichResult.item,
+        ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+      };
+      res.json({ item: finalItem, ...(enrichResult.warning ? { warning: enrichResult.warning } : {}) });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Could not extract details from that link.',

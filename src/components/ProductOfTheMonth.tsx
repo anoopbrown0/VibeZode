@@ -126,7 +126,7 @@ export function ProductOfTheMonth({
               </span>
 
               <span className="block w-full min-w-0">
-                <span className="block text-[14px] font-bold tracking-[-0.015em] leading-snug text-[#0A0F1D] dark:text-white truncate">
+                <span className="block text-[13.5px] sm:text-[14px] font-bold tracking-[-0.015em] leading-snug text-[#0A0F1D] dark:text-white break-words">
                   {project.title}
                 </span>
                 <span className="block text-[12px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">

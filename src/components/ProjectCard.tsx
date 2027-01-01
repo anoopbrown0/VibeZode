@@ -591,15 +591,15 @@ export function ProjectCard({
           document.body
         )}
 
-      {/* Card face: title on the left (up to 2 lines) aligned on the same row as single-line play & like stats on the right */}
+      {/* Card face: full uncut title alongside/above play & like stats */}
       <div
-        className={`relative z-10 flex flex-col justify-center gap-1 min-w-0 overflow-hidden px-2 py-2 sm:px-3 sm:py-2.5 lg:px-3.5 lg:py-3 ${
+        className={`relative z-10 flex flex-col justify-center gap-1 min-w-0 px-2 py-2 sm:px-3 sm:py-2.5 lg:px-3.5 lg:py-3 ${
           isFullBleed ? 'mt-auto' : 'flex-1'
         }`}
       >
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 min-w-0">
           <h3
-            className={`font-display text-[11.5px] sm:text-[13.5px] font-bold tracking-[-0.02em] leading-[1.2] sm:leading-snug transition-colors line-clamp-2 break-words min-w-0 flex-1 ${
+            className={`font-display text-[11.5px] sm:text-[13.5px] font-bold tracking-[-0.02em] leading-[1.28] sm:leading-snug transition-colors break-words min-w-0 flex-1 ${
               useDarkContent
                 ? 'text-white group-hover:text-[#FDE68A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
                 : 'text-[#0A0F1D] dark:text-white group-hover:text-[#1D4ED8] dark:group-hover:text-[#FBBF24]'
@@ -623,7 +623,7 @@ export function ProjectCard({
           </h3>
 
           <div
-            className={`flex items-center justify-end gap-1 sm:gap-2 shrink-0 whitespace-nowrap text-[10.5px] sm:text-[12px] tabular-nums ${
+            className={`flex items-center justify-end gap-1 sm:gap-2 shrink-0 whitespace-nowrap pt-0.5 text-[10.5px] sm:text-[12px] tabular-nums ${
               useDarkContent
                 ? 'text-white/90'
                 : 'text-[#64748B] dark:text-[#94A3B8]'

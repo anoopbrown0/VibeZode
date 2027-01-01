@@ -1,4 +1,10 @@
 import type { BlogPost } from '../lib/blog';
+import blogResponsiveGrid from '../assets/images/blog_responsive_grid_1798817401889.jpg';
+import blogMultiAgent from '../assets/images/blog_multi_agent_1798817403215.jpg';
+import blogContextEng from '../assets/images/blog_context_eng_1798817403761.jpg';
+import blogDeployFlow from '../assets/images/blog_deploy_flow_1798817403792.jpg';
+import blog3dPrompt from '../assets/images/blog_3d_prompt_1798817403457.jpg';
+import blogVibeShip from '../assets/images/blog_vibe_ship_1798817403831.jpg';
 
 /**
  * Evergreen practical guides authored by VibeZode Editorial.
@@ -223,7 +229,7 @@ For performance complaints, always measure first—response times, payload size,
       'Exact Tailwind breakpoint patterns and visual constraints to include in prompts so layouts never clip or crowd small screens.',
     category: 'Tutorials',
     tags: ['Web Coding', 'Tailwind CSS', 'AI Prompts', 'Responsive'],
-    coverImageUrl: '/assets/blog/web-coding.webp',
+    coverImageUrl: blogResponsiveGrid,
     coverImageAlt: 'Responsive multi-device browser layouts for mobile tablet and desktop',
     authorName: 'VibeZode Editorial',
     status: 'published',
@@ -252,7 +258,7 @@ Keep headlines clamped neatly (\`line-clamp-2\`), give thumbnails explicit aspec
       'How splitting complex work into specialized agent roles cuts bugs, keeps prompts shorter, and speeds up large product updates.',
     category: 'AI Prompts',
     tags: ['AI Agents', 'AI Prompts', 'Vibe Coding', 'AI Tools'],
-    coverImageUrl: '/assets/blog/ai-agents.webp',
+    coverImageUrl: blogMultiAgent,
     coverImageAlt: 'Interconnected multi-agent nodes working in sequence',
     authorName: 'VibeZode Editorial',
     status: 'published',
@@ -280,7 +286,7 @@ Asking one pass to design UX, write backend routes, audit security, and optimize
       'How keeping concise project rules, clear naming, and focused file windows makes every AI coding session faster and smarter.',
     category: 'Vibe Coding',
     tags: ['Context Engineering', 'Vibe Coding', 'AI Agents', 'AI Prompts'],
-    coverImageUrl: '/assets/blog/debugging-context.webp',
+    coverImageUrl: blogContextEng,
     coverImageAlt: 'Focused signal layers illustrating context engineering',
     authorName: 'VibeZode Editorial',
     status: 'published',
@@ -305,7 +311,7 @@ Five to ten durable rules—stack conventions, styling approach, security rules,
       'A repeatable 5-step playbook for designing clean UI, wiring real data, compressing assets, auditing speed, and deploying.',
     category: 'Tutorials',
     tags: ['AI Tools', 'Web Coding', 'Vibe Coding', 'Deployment'],
-    coverImageUrl: '/assets/blog/ai-tools.webp',
+    coverImageUrl: blogDeployFlow,
     coverImageAlt: 'Modular glowing blocks illustrating an end-to-end AI web workflow',
     authorName: 'VibeZode Editorial',
     status: 'published',
@@ -342,7 +348,7 @@ Publish quickly and improve one focused detail at a time based on real usage.`,
       'A practical prompt blueprint for turning a short interactive idea into a smooth, self-contained Three.js or Canvas experience.',
     category: 'AI Prompts',
     tags: ['AI Prompts', 'Web Coding', 'Three.js', 'Vibe Coding'],
-    coverImageUrl: '/assets/blog/ai-prompts.webp',
+    coverImageUrl: blog3dPrompt,
     coverImageAlt: 'Structured glowing prompt blocks for interactive 3D web coding',
     authorName: 'VibeZode Editorial',
     status: 'published',
@@ -373,7 +379,7 @@ Specify both keyboard/mouse bindings and touch equivalents in the same prompt bl
       'How creators iterate rapidly with AI coding tools—shipping a working core first, then tightening layout, speed, and polish.',
     category: 'Vibe Coding',
     tags: ['Vibe Coding', 'AI Tools', 'Web Coding', 'Prototyping'],
-    coverImageUrl: '/assets/blog/vibe-coding.webp',
+    coverImageUrl: blogVibeShip,
     coverImageAlt: 'Rapid vibe coding glass panels and clean wireframe waves',
     authorName: 'VibeZode Editorial',
     status: 'published',
