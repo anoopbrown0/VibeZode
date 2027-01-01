@@ -110,3 +110,15 @@ createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </ErrorBoundary>
 );
+
+if (typeof window !== 'undefined') {
+  const dismissBootLoader = () => {
+    const loader = document.getElementById('vz-boot-loader');
+    if (!loader) return;
+    loader.classList.add('vz-boot-hidden');
+    window.setTimeout(() => loader.remove(), 280);
+  };
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(dismissBootLoader);
+  });
+}

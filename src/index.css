@@ -34,6 +34,13 @@
     touch-action: pan-x pan-y;
   }
 
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   @media (max-width: 767px) {
     input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']),
     textarea,
@@ -296,4 +303,79 @@ input[type='range'].studio-range::-moz-range-thumb {
   border: 2px solid #09090b;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+@keyframes vz-dot-wave {
+  0%, 62%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.84);
+    opacity: 0.4;
+  }
+  28% {
+    transform: translate3d(0, -9px, 0) scale(1.2);
+    opacity: 1;
+  }
+}
+
+@keyframes vz-mark-breathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.05);
+  }
+}
+
+.vz-loader-mark {
+  animation: vz-mark-breathe 1.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vz-mark-glow {
+  animation: vz-mark-breathe 1.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vz-loader-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  animation: vz-dot-wave 1.08s cubic-bezier(0.45, 0.05, 0.35, 1) infinite;
+}
+
+.vz-dot-1 {
+  background: #38bdf8;
+  box-shadow: 0 0 11px rgba(56, 189, 248, 0.8);
+  animation-delay: 0s;
+}
+
+.vz-dot-2 {
+  background: #818cf8;
+  box-shadow: 0 0 11px rgba(129, 140, 248, 0.8);
+  animation-delay: 0.13s;
+}
+
+.vz-dot-3 {
+  background: #ffc72c;
+  box-shadow: 0 0 11px rgba(255, 199, 44, 0.88);
+  animation-delay: 0.26s;
+}
+
+.vz-dot-4 {
+  background: #7dd3fc;
+  box-shadow: 0 0 11px rgba(125, 211, 252, 0.8);
+  animation-delay: 0.39s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vz-loader-mark,
+  .vz-mark-glow,
+  .vz-loader-dot {
+    animation: none;
+  }
 }

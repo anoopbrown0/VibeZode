@@ -69,8 +69,133 @@
         }
       })();
     </script>
+    <style>
+      #vz-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        background: radial-gradient(circle at 50% 44%, #091d47 0%, #020b24 52%, #010615 100%);
+        transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.24s ease;
+        will-change: opacity;
+      }
+      #vz-boot-loader.vz-boot-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      #vz-boot-mark {
+        position: relative;
+        width: 62px;
+        height: 40px;
+        color: #ffffff;
+        filter: drop-shadow(0 0 18px rgba(125, 211, 252, 0.42));
+        animation: vzBootMark 1.5s ease-in-out infinite;
+      }
+      #vz-boot-aura {
+        position: absolute;
+        width: 112px;
+        height: 112px;
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0) 72%);
+        animation: vzBootAura 1.5s ease-in-out infinite;
+        pointer-events: none;
+      }
+      #vz-boot-dots {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+      .vz-bdot {
+        width: 9px;
+        height: 9px;
+        border-radius: 9999px;
+        will-change: transform, opacity;
+        animation: vzBootDot 1.08s cubic-bezier(0.45, 0.05, 0.35, 1) infinite;
+      }
+      .vz-bdot:nth-child(1) {
+        background: #38bdf8;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+        animation-delay: 0s;
+      }
+      .vz-bdot:nth-child(2) {
+        background: #818cf8;
+        box-shadow: 0 0 12px rgba(129, 140, 248, 0.85);
+        animation-delay: 0.13s;
+      }
+      .vz-bdot:nth-child(3) {
+        background: #ffc72c;
+        box-shadow: 0 0 12px rgba(255, 199, 44, 0.9);
+        animation-delay: 0.26s;
+      }
+      .vz-bdot:nth-child(4) {
+        background: #7dd3fc;
+        box-shadow: 0 0 12px rgba(125, 211, 252, 0.85);
+        animation-delay: 0.39s;
+      }
+      @keyframes vzBootDot {
+        0%, 62%, 100% {
+          transform: translate3d(0, 0, 0) scale(0.84);
+          opacity: 0.42;
+        }
+        28% {
+          transform: translate3d(0, -10px, 0) scale(1.22);
+          opacity: 1;
+        }
+      }
+      @keyframes vzBootMark {
+        0%, 100% {
+          transform: translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+          transform: translate3d(0, -3px, 0) scale(1.05);
+        }
+      }
+      @keyframes vzBootAura {
+        0%, 100% {
+          transform: scale(0.9);
+          opacity: 0.65;
+        }
+        50% {
+          transform: scale(1.18);
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #vz-boot-mark, #vz-boot-aura, .vz-bdot {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body class="bg-white dark:bg-[#060913] text-[#0A0F1D] dark:text-[#F1F5F9] antialiased selection:bg-[#60C5FF]/25 selection:text-[#0A0F1D] dark:selection:text-white transition-colors duration-200">
+    <div id="vz-boot-loader" role="status" aria-label="Loading VibeZode">
+      <div style="position:relative;display:flex;align-items:center;justify-content:center;">
+        <span id="vz-boot-aura" aria-hidden="true"></span>
+        <svg id="vz-boot-mark" viewBox="0 0 42 26" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="vzBootSpark" x1="21" y1="4.5" x2="21" y2="21.5" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFF08A" />
+              <stop offset="52%" stop-color="#FFC72C" />
+              <stop offset="100%" stop-color="#F59E0B" />
+            </linearGradient>
+          </defs>
+          <path d="M11 5.5L3.5 13L11 20.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M31 5.5L38.5 13L31 20.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M21 4.2C21.8 9.2 24.4 12.1 29.8 13C24.4 13.9 21.8 16.8 21 21.8C20.2 16.8 17.6 13.9 12.2 13C17.6 12.1 20.2 9.2 21 4.2Z" fill="url(#vzBootSpark)" />
+        </svg>
+      </div>
+      <div id="vz-boot-dots" aria-hidden="true">
+        <span class="vz-bdot"></span>
+        <span class="vz-bdot"></span>
+        <span class="vz-bdot"></span>
+        <span class="vz-bdot"></span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

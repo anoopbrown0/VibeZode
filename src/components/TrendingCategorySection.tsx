@@ -303,7 +303,10 @@ export function TrendingCategorySection({
                   <img
                     src={category.bgImage}
                     alt={`${category.label} games`}
-                    loading={idx < 3 ? 'eager' : 'lazy'}
+                    width={116}
+                    height={116}
+                    loading="eager"
+                    decoding="async"
                     className="w-full h-full object-cover scale-[1.01] transition-transform duration-500 ease-out group-hover:scale-[1.09]"
                   />
                   <span

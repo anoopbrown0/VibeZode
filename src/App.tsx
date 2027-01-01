@@ -87,6 +87,7 @@ import {
 } from './lib/slug';
 import { useAuth } from './context/AuthContext';
 import { BrandLogo } from './components/BrandLogo';
+import { GamingLoader } from './components/GamingLoader';
 import { BottomDock } from './components/BottomDock';
 import {
   ProjectCardGrid,
@@ -1370,7 +1371,7 @@ export default function App() {
 
   if (activeView === 'extractor' && isSiteOwner && user) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#06070A]" />}>
+      <Suspense fallback={<GamingLoader fullscreen />}>
         <ExtractorPage
           user={user}
           existingProjects={allProjects}
@@ -1641,7 +1642,7 @@ export default function App() {
         className="flex-1 bg-white dark:bg-[#060913] transition-colors duration-200"
       >
         {activeView === 'blog' ? (
-          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading blog...</div>}>
+          <Suspense fallback={<GamingLoader />}>
             <BlogPage
               onGoHome={() => handleSelectNav('All', 'top')}
               onOpenPost={handleOpenBlogPost}
@@ -1649,7 +1650,7 @@ export default function App() {
             />
           </Suspense>
         ) : activeView === 'blogPost' ? (
-          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading article...</div>}>
+          <Suspense fallback={<GamingLoader />}>
             <BlogArticlePage
               slug={activeBlogSlug}
               projects={allProjects}
@@ -1661,7 +1662,7 @@ export default function App() {
             />
           </Suspense>
         ) : activeView === 'leaderboard' ? (
-          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading leaderboard...</div>}>
+          <Suspense fallback={<GamingLoader />}>
             <Leaderboard
               projects={allProjects}
               gameFeaturedIds={gameFeaturedIds}
@@ -1686,7 +1687,7 @@ export default function App() {
             />
           </Suspense>
         ) : activeView === 'showcase' ? (
-          <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-[13px] text-[#64748B]">Loading showcase...</div>}>
+          <Suspense fallback={<GamingLoader />}>
             <ShowcaseSection
               projects={allProjects}
               featuredIds={featuredIds}
@@ -2137,7 +2138,7 @@ export default function App() {
         </Suspense>
       )}
 
-      <footer className="relative border-t border-[#E2E8F0] dark:border-white/10 pt-8 pb-28 sm:pt-10 sm:pb-24 bg-[#F8FAFC] dark:bg-[#040914] transition-colors duration-200 overflow-hidden">
+      <footer className="cv-auto relative border-t border-[#E2E8F0] dark:border-white/10 pt-8 pb-28 sm:pt-10 sm:pb-24 bg-[#F8FAFC] dark:bg-[#040914] transition-colors duration-200 overflow-hidden">
         {/* Subtle top electric-blue hairline glow */}
         <div
           aria-hidden="true"
