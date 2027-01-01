@@ -20,8 +20,8 @@ function createCrossDeviceAuth(): Auth {
   try {
     return initializeAuth(app, {
       persistence: [
-        indexedDBLocalPersistence,
         browserLocalPersistence,
+        indexedDBLocalPersistence,
         browserSessionPersistence,
         inMemoryPersistence,
       ],
@@ -35,6 +35,8 @@ function createCrossDeviceAuth(): Auth {
 export const auth = createCrossDeviceAuth();
 export { browserPopupRedirectResolver };
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('email');
+googleProvider.addScope('profile');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {

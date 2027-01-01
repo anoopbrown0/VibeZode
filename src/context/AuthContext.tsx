@@ -64,6 +64,9 @@ function formatGoogleAuthError(code: string): string {
       return 'Google sign-in cannot run inside this in-app browser. Please open the site in Safari or Chrome.';
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email using a different sign-in method.';
+    case 'auth/missing-initial-state':
+    case 'auth/no-auth-event':
+      return 'Sign-in session was blocked by browser storage/cookies. Allow cookies and popups for this site, or open it in a regular Chrome/Safari tab and try again.';
     case 'auth/internal-error':
       return 'Google sign-in hit a browser popup error. Allow popups and third-party cookies for this site, or try opening in a regular Chrome/Safari tab.';
     case 'auth/timeout':
@@ -78,8 +81,6 @@ function formatGoogleAuthError(code: string): string {
 const IGNORED_AUTH_CODES = new Set([
   'auth/popup-closed-by-user',
   'auth/cancelled-popup-request',
-  'auth/missing-initial-state',
-  'auth/no-auth-event',
 ]);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -129,6 +130,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSigningIn(true);
     setAuthError(null);
 
+    // Guard against browsers (notably iOS Safari / in-app WebViews) swallowing the popup close event
+    const stuckTimer = window.setTimeout(() => {
+      if (signInInFlightRef.current) {
+        signInInFlightRef.current = false;
+        setSigningIn(false);
+      }
+    }, 45000);
+
     try {
       // Keep signInWithPopup as the direct synchronous call inside the user tap/click handler
       // so browsers treat it as user-initiated and never block it.
@@ -150,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthError(formatGoogleAuthError(code));
     } finally {
+      window.clearTimeout(stuckTimer);
       signInInFlightRef.current = false;
       setSigningIn(false);
     }
