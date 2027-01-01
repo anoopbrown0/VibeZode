@@ -66,16 +66,25 @@ export function mapSubmissionToProject(
     Dashboard: 'solar-arc',
   };
 
-  let released = 'December 2026';
+  let released = 'January 2027';
+  let addedAtMs = Date.now();
   try {
     if (data.createdAt && typeof data.createdAt.toDate === 'function') {
-      released = data.createdAt.toDate().toLocaleDateString('en-US', {
+      const dt = data.createdAt.toDate();
+      addedAtMs = dt.getTime();
+      released = dt.toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric',
+      });
+    } else if (data.createdAt && typeof data.createdAt.toMillis === 'function') {
+      addedAtMs = data.createdAt.toMillis();
+      released = new Date(addedAtMs).toLocaleDateString('en-US', {
         month: 'long',
         year: 'numeric',
       });
     }
   } catch {
-    released = 'December 2026';
+    released = 'January 2027';
   }
 
   const sanitizedMedia = sanitizeMediaList(data.media);
@@ -84,6 +93,7 @@ export function mapSubmissionToProject(
       ? data.coverImageData
       : undefined;
   const coverUrl = resolveCoverFromMedia(sanitizedMedia, coverFromData);
+  const isRecent = Date.now() - addedAtMs < 14 * 24 * 60 * 60 * 1000;
 
   return {
     id,
@@ -99,8 +109,10 @@ export function mapSubmissionToProject(
     ...(data.aiPrompt ? { aiPrompt: data.aiPrompt } : {}),
     promptSource: data.promptSource ?? 'creator',
     websiteUrl: data.websiteUrl,
-    year: 2026,
+    year: new Date(addedAtMs).getFullYear(),
     released,
+    addedAtMs,
+    isNew: isRecent,
     author: data.authorName,
     highlights: [
       `Submitted live build hosted at ${data.websiteUrl.replace(/^https?:\/\//, '').split('/')[0]}`,

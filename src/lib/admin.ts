@@ -484,12 +484,27 @@ export function applyFeaturedPlacements(
   projects: ShowcaseProject[],
   placements: Partial<FeaturedPlacements>
 ): ShowcaseProject[] {
+  const byRecencyOrPlays = (a: ShowcaseProject, b: ShowcaseProject) => {
+    const aPinnedNew = a.isUserSubmitted || Boolean(a.addedAtMs);
+    const bPinnedNew = b.isUserSubmitted || Boolean(b.addedAtMs);
+    if (aPinnedNew !== bPinnedNew) return aPinnedNew ? -1 : 1;
+    if (aPinnedNew && bPinnedNew) {
+      const diff = (b.addedAtMs ?? 0) - (a.addedAtMs ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return (
+      (b.plays ?? 0) - (a.plays ?? 0) ||
+      (b.likes ?? 0) - (a.likes ?? 0) ||
+      a.title.localeCompare(b.title)
+    );
+  };
+
   const games = [...projects]
     .filter((p) => p.category === 'Game')
-    .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title));
+    .sort(byRecencyOrPlays);
   const apps = [...projects]
     .filter((p) => p.category === 'App' || p.category === 'Dashboard')
-    .sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title));
+    .sort(byRecencyOrPlays);
 
   const rankedGames = applyRankedSlots(games, [
     placements.slot1Id ?? '',
@@ -506,11 +521,24 @@ export function applyFeaturedPlacements(
     placements.appSlot5Id ?? '',
   ]);
 
-  const byId = new Map<string, ShowcaseProject>();
-  for (const g of rankedGames) byId.set(g.id, g);
-  for (const a of rankedApps) byId.set(a.id, a);
+  // Ensure newly added custom/owner items always float to the very top of their category
+  const hoistNewlyAdded = (items: ShowcaseProject[]) => {
+    const fresh = items
+      .filter((p) => p.isUserSubmitted || Boolean(p.addedAtMs))
+      .sort((a, b) => (b.addedAtMs ?? 0) - (a.addedAtMs ?? 0));
+    if (fresh.length === 0) return items;
+    const freshIds = new Set(fresh.map((p) => p.id));
+    return [...fresh, ...items.filter((p) => !freshIds.has(p.id))];
+  };
 
-  const orderedIds = [...rankedGames.map((g) => g.id), ...rankedApps.map((a) => a.id)];
+  const finalGames = hoistNewlyAdded(rankedGames);
+  const finalApps = hoistNewlyAdded(rankedApps);
+
+  const byId = new Map<string, ShowcaseProject>();
+  for (const g of finalGames) byId.set(g.id, g);
+  for (const a of finalApps) byId.set(a.id, a);
+
+  const orderedIds = [...finalGames.map((g) => g.id), ...finalApps.map((a) => a.id)];
   const ordered: ShowcaseProject[] = [];
   for (const id of orderedIds) {
     const entry = byId.get(id);

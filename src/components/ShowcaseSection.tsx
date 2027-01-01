@@ -99,10 +99,20 @@ export function ShowcaseSection({
       const ts = Date.parse(val);
       return Number.isNaN(ts) ? 0 : ts;
     };
-    const sortByRecency = (a: ShowcaseProject, b: ShowcaseProject) =>
-      parseDate(b.released) - parseDate(a.released) ||
-      (b.year ?? 0) - (a.year ?? 0) ||
-      (b.plays ?? 0) - (a.plays ?? 0);
+    const sortByRecency = (a: ShowcaseProject, b: ShowcaseProject) => {
+      const aCustom = a.isUserSubmitted || Boolean(a.addedAtMs);
+      const bCustom = b.isUserSubmitted || Boolean(b.addedAtMs);
+      if (aCustom !== bCustom) return aCustom ? -1 : 1;
+      if (aCustom && bCustom) {
+        const diff = (b.addedAtMs ?? 0) - (a.addedAtMs ?? 0);
+        if (diff !== 0) return diff;
+      }
+      return (
+        parseDate(b.released) - parseDate(a.released) ||
+        (b.year ?? 0) - (a.year ?? 0) ||
+        (b.plays ?? 0) - (a.plays ?? 0)
+      );
+    };
 
     const games = projects
       .filter((p) => p.category === 'Game' && Boolean(p.imageUrl))
@@ -119,6 +129,14 @@ export function ShowcaseSection({
       picked.push(item);
       seen.add(item.id);
     };
+
+    // Always place newly added/custom entries right at the front of the spotlight
+    const freshCustom = [...games, ...apps]
+      .filter((p) => p.isUserSubmitted || Boolean(p.addedAtMs))
+      .sort((a, b) => (b.addedAtMs ?? 0) - (a.addedAtMs ?? 0));
+    for (const item of freshCustom) {
+      addUnique(item);
+    }
 
     for (const id of featuredIds) {
       addUnique(byId.get(id));
@@ -247,13 +265,24 @@ export function ShowcaseSection({
         const ts = Date.parse(val);
         return Number.isNaN(ts) ? 0 : ts;
       };
-      list = [...list].sort(
-        (a, b) =>
+      list = [...list].sort((a, b) => {
+        const aCustom = a.isUserSubmitted || Boolean(a.addedAtMs);
+        const bCustom = b.isUserSubmitted || Boolean(b.addedAtMs);
+        if (aCustom !== bCustom) return aCustom ? -1 : 1;
+        if (aCustom && bCustom) {
+          const diff = (b.addedAtMs ?? 0) - (a.addedAtMs ?? 0);
+          if (diff !== 0) return diff;
+        }
+        return (
           (b.imageUrl ? 1 : 0) - (a.imageUrl ? 1 : 0) ||
           parseDate(b.released) - parseDate(a.released) ||
           (b.year ?? 0) - (a.year ?? 0) ||
           (b.plays ?? 0) - (a.plays ?? 0)
-      );
+        );
+      });
+      const freshCustom = list
+        .filter((p) => p.isUserSubmitted || Boolean(p.addedAtMs))
+        .sort((a, b) => (b.addedAtMs ?? 0) - (a.addedAtMs ?? 0));
       if (
         category === 'All' &&
         !genreFilter &&
@@ -270,6 +299,9 @@ export function ShowcaseSection({
           mixed.push(item);
           seen.add(item.id);
         };
+        for (const item of freshCustom) {
+          pushUnique(item);
+        }
         const byId = new Map(list.map((p) => [p.id, p]));
         for (const id of featuredIds) {
           pushUnique(byId.get(id));
@@ -280,10 +312,16 @@ export function ShowcaseSection({
           pushUnique(games[i]);
         }
         list = mixed;
-      } else if (featuredIds.length > 0) {
+      } else {
         const byId = new Map(list.map((p) => [p.id, p]));
         const pinned: ShowcaseProject[] = [];
         const seen = new Set<string>();
+        for (const item of freshCustom) {
+          if (!seen.has(item.id)) {
+            pinned.push(item);
+            seen.add(item.id);
+          }
+        }
         for (const id of featuredIds) {
           const hit = byId.get(id);
           if (hit && !seen.has(hit.id)) {

@@ -632,10 +632,13 @@ export default function App() {
       sorted = [...list].sort((a, b) => a.promptWords - b.promptWords);
     } else if (sortMode === 'title') {
       sorted = [...list].sort((a, b) => a.title.localeCompare(b.title));
-    } else {
+    } else if (sortMode === 'popular') {
       sorted = [...list].sort(
         (a, b) => (b.plays ?? 0) - (a.plays ?? 0) || (b.likes ?? 0) - (a.likes ?? 0) || a.title.localeCompare(b.title)
       );
+    } else {
+      // Preserve curated order so newly added/custom games & pinned slots stay right at the top
+      sorted = list;
     }
     return sorted;
   }, [curatedProjects, filter, selectedGenre, appSubFilter, selectedToolId, savedIds, searchQuery, sortMode, showMarvelShelf, marvelGameIds]);
@@ -914,7 +917,12 @@ export default function App() {
       },
       allProjects.length + 1
     );
-    setCommunityProjects((prev) => [newProject, ...prev]);
+    const stampedProject: ShowcaseProject = {
+      ...newProject,
+      addedAtMs: Date.now(),
+      isNew: true,
+    };
+    setCommunityProjects((prev) => [stampedProject, ...prev]);
   };
 
   const handleUpdateProjectImage = async (id: string, dataUrl: string | null) => {

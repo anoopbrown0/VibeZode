@@ -21,6 +21,7 @@ import marvelPantherDashImg from '../assets/images/marvel_panther_dash_179863192
 import marvelPantherDash480 from '../assets/images/marvel_panther_dash_1798631922521-480w.webp';
 import marvelClawRampageImg from '../assets/images/marvel_claw_rampage_1798631938564.webp';
 import marvelClawRampage480 from '../assets/images/marvel_claw_rampage_1798631938564-480w.webp';
+import kestrelOpenSkiesImg from '../assets/images/kestrel_open_skies_1798804410161.jpg';
 import { auditProjectPrompt, type PromptSource } from './promptAudit';
 import type { ProjectMediaItem } from '../lib/media';
 
@@ -67,6 +68,7 @@ export interface ShowcaseProject {
   tags?: string[];
   multiplayer?: boolean;
   highGraphics?: boolean;
+  addedAtMs?: number;
 }
 
 interface RawVibeModeApp {
@@ -743,7 +745,46 @@ const SUPERHERO_TWITTER_3D_GAMES: ShowcaseProject[] = (
   };
 });
 
+const FEATURED_CUSTOM_GAMES: ShowcaseProject[] = [
+  {
+    id: 'kestrel-open-skies',
+    index: '01',
+    title: 'Kestrel | Skyline',
+    category: 'Game',
+    genre: 'Action',
+    plays: 0,
+    likes: 0,
+    isNew: true,
+    summary:
+      'Soar across Manhattan with grapple swinging, free flight, gliding, diving, and story missions across Day, Sunset, and Night skies.',
+    description:
+      'An open-sky 3D skyline traversal game set above Manhattan. Switch between Free Flight, Story Mode (Last Signal), and 4 Challenge chapters with responsive grappling, gliding, diving, and zip boosts. Toggle Day, Night, or Sunset lighting, Performance/Balanced/Ultra graphics, illustrated suits, swing assist, and an interactive New York city map with full keyboard and mobile touch controls.',
+    prompt:
+      'Build "Kestrel | Skyline" — a 3D open-world Manhattan skyline swinging and flight browser game with dark twilight theming. Include Free Flight, Story Mode (Last Signal), and 4 Chapter Challenges with missions like Blackout. Support smooth grapple swing (E), glide (G), dive (Q), zip boost (X), run/steer/brake (WASD), jump/pull-up (Space), speed boost (Shift), city map (Tab), and responsive mobile drag-to-steer and touch action buttons. Add Day/Sunset/Night time-of-day cycling (T), Performance/Balanced/Ultra quality presets, illustrated suit options, swing assist, minimal flight HUD, audio/voice toggles, and a sleek angled title screen.',
+    promptWords: 92,
+    year: 2027,
+    released: 'January 2027',
+    addedAtMs: Date.parse('2027-01-01T11:52:00Z'),
+    author: 'Kestrel Studios',
+    highlights: [
+      'Free Flight, Story Mode (Last Signal) & 4 Chapter Challenges',
+      'Grapple swing, glide, dive, zip boost & Manhattan city map',
+      'Day, Sunset & Night lighting with Performance/Balanced/Ultra modes',
+      'Keyboard & mobile touch controls with swing assist',
+    ],
+    websiteUrl: 'https://kestrel-open-skies.kestrelstudios.workers.dev/?theme=dark',
+    imageUrl: kestrelOpenSkiesImg,
+    imageAlt: 'Kestrel | Skyline hero soaring across a twilight Manhattan skyline on a golden tether',
+    featured: true,
+    span: 'normal',
+    source: 'curated',
+    highGraphics: true,
+    tags: ['3D', 'Flight', 'Open World', 'Action'],
+  },
+];
+
 const RAW_INITIAL_PROJECTS: ShowcaseProject[] = [
+  ...FEATURED_CUSTOM_GAMES,
   ...MARVEL_GAMES,
   ...INDIAN_GAMES,
   ...VIBEGAMER_MULTIPLAYER_GAMES,
