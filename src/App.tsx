@@ -142,7 +142,18 @@ const STORAGE_LIKED_KEY = 'wall_of_prompt_liked_ids';
 const STORAGE_THEME_KEY = 'wall_of_prompt_theme';
 
 export default function App() {
-  const { user, authReady, signingIn, authError, signInWithGoogle, signOutUser, clearAuthError } = useAuth();
+  const {
+    user,
+    authReady,
+    signingIn,
+    authError,
+    authErrorCode,
+    isTopLevel,
+    signInWithGoogle,
+    signInWithGoogleRedirect,
+    signOutUser,
+    clearAuthError,
+  } = useAuth();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -1488,17 +1499,39 @@ export default function App() {
         >
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50/95 dark:bg-rose-950/95 backdrop-blur-md border border-rose-200 dark:border-rose-800/60 shadow-lg text-[13px] text-rose-700 dark:text-rose-200"
+            className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-xl bg-rose-50/95 dark:bg-rose-950/95 backdrop-blur-md border border-rose-200 dark:border-rose-800/60 shadow-lg text-[13px] text-rose-700 dark:text-rose-200"
           >
-            <span>{authError}</span>
-            <button
-              type="button"
-              onClick={clearAuthError}
-              aria-label="Dismiss auth error"
-              className="p-1 shrink-0 hover:opacity-75"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <span className="flex-1 min-w-[200px]">{authError}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {isTopLevel && authErrorCode !== 'auth/unauthorized-domain' && (
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => void signInWithGoogleRedirect()}
+                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+                >
+                  Use redirect sign-in
+                </button>
+              )}
+              {!isTopLevel && authErrorCode !== 'auth/unauthorized-domain' && (
+                <a
+                  href={typeof window !== 'undefined' ? window.location.href : '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-semibold transition-colors whitespace-nowrap"
+                >
+                  Open in new tab
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={clearAuthError}
+                aria-label="Dismiss auth error"
+                className="p-1 shrink-0 hover:opacity-75"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}
